@@ -97,8 +97,7 @@ namespace SaveWaterEG
         void BuildMap(RectTransform root)
         {
             var frame = UIFactory.Place(root, "MapFrame", 0.195f, 0f, 0.80f, 1f);
-            UIFactory.Panel(frame, "bg", new Color(0.10f, 0.55f, 0.95f));
-
+            UIFactory.Panel(frame, "bg", new Color(0.10f, 0.55f, 0.95f, 0f));
             // map holder keeps the map image aspect so pins stay aligned
             var holder = UIFactory.Sub(frame, "Map", Vector2.zero, Vector2.one, new Vector2(12, 12), new Vector2(-12, -12));
             var fit = holder.gameObject.AddComponent<AspectRatioFitter>();
@@ -206,6 +205,7 @@ namespace SaveWaterEG
             UIFactory.AddPulse(bubble.gameObject, 0.02f, 2f);
 
             // animated Droppy
+           
             var droppyRt = UIFactory.Place(col, "Droppy", 0.12f, 0f, 0.88f, 0.23f);
             var droppySprite = MainMenuController.LoadDroppySprite();
             if (droppySprite != null)

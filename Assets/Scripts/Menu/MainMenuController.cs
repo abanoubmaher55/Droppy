@@ -11,6 +11,7 @@ namespace SaveWaterEG
     {
         RectTransform _homePanel, _tabBar, _contentWrap;
         RectTransform _infoPanel, _chatPanel, _charsPanel, _extraPanel;
+        RectTransform _tabsBg;
         Button _tabInfo, _tabChat, _tabChars, _tabExtra;
 
         // ===== 4th tab (empty for now). Change the name here, that's all. =====
@@ -32,9 +33,19 @@ namespace SaveWaterEG
             canvas.gameObject.AddComponent<TransparentButtonFix>();
             var root = canvas.transform;
 
+                        // خلفية السما والمعالم ورا التابات
+            var tabBgTex = Resources.Load<Texture2D>("Art/information_tab/characters_tab_bg");
+            if (tabBgTex != null)
+            {
+                _tabsBg = UIFactory.Root(root, "TabsBG");
+                var tabsRaw = _tabsBg.gameObject.AddComponent<RawImage>();
+                tabsRaw.texture = tabBgTex;
+                tabsRaw.raycastTarget = false;
+            }
+
             // ---------- tab content (under the top bar) ----------
             _contentWrap = UIFactory.Place(root, "Content", 0.025f, 0.015f, 0.975f, 0.845f);
-            UIFactory.Panel(_contentWrap, "sky", new Color(0.42f, 0.76f, 0.96f));
+            UIFactory.Panel(_contentWrap, "sky", new Color(0.42f, 0.76f, 0.96f, 0f));
             _infoPanel = UIFactory.Root(_contentWrap, "InfoPanel");
             _infoPanel.gameObject.AddComponent<InfoTabController>();
             _chatPanel = UIFactory.Root(_contentWrap, "ChatPanel");
@@ -43,21 +54,20 @@ namespace SaveWaterEG
 
             // ---------- top bar ----------
             _tabBar = UIFactory.Place(root, "TopBar", 0, 0.855f, 1, 1);
-            var homeRt = UIFactory.Place(_tabBar, "Home", 0.012f, 0.08f, 0.068f, 0.92f);
-            var homeB = UIFactory.MakeButton(homeRt, "b", "🏠", 34, InfoBlue, Color.white, ShowHome);
-            homeB.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
-
-            var logoRt = UIFactory.Place(_tabBar, "Logo", 0.08f, 0.1f, 0.32f, 0.9f);
-            var logo = UIFactory.Label(logoRt, "t", "Droppy 💧", 44, Color.white, TextAnchor.MiddleLeft);
-            logo.fontStyle = FontStyle.Bold;
-            var lo = logo.gameObject.AddComponent<Outline>();
-            lo.effectColor = new Color(0.05f, 0.3f, 0.6f); lo.effectDistance = new Vector2(2, -2);
-
-            _tabInfo = MakeTab(_tabBar, "TabInfo", "🗺 المعلومات", 0.365f, 0.515f, InfoBlue, () => ShowTab(0));
-            _tabChat = MakeTab(_tabBar, "TabChat", "💬 الشات بوت", 0.522f, 0.668f, ChatGreen, () => ShowTab(1));
-            _tabChars = MakeTab(_tabBar, "TabChars", "👨‍👩‍👧 الشخصيات", 0.675f, 0.825f, CharsPurple, () => ShowTab(2));
-            _tabExtra = MakeTab(_tabBar, "TabExtra", ExtraTabIcon + " " + ExtraTabName, 0.832f, 0.982f, ExtraOrange, () => ShowTab(3));
-
+           
+                        // زرار الرجوع
+            var backRt = UIFactory.Place(_tabBar, "Back", 0.012f, 0.06f, 0.075f, 0.94f);
+            var backSprite = Resources.Load<Sprite>("Art/information_tab/btn_back");
+            var backImg = UIFactory.Img(backRt, "img", backSprite, Color.white);
+            backImg.preserveAspect = true;
+            var backBtn = backRt.gameObject.AddComponent<Button>();
+            backBtn.targetGraphic = backImg;
+            backBtn.transition = Selectable.Transition.None;
+            backBtn.onClick.AddListener(ShowHome);
+            _tabInfo  = MakeSpriteTab(_tabBar, "TabInfo",  "btn_info",   0.205f, 0.355f, () => ShowTab(0));
+            _tabChat  = MakeSpriteTab(_tabBar, "TabChat",  "btn_chat",   0.365f, 0.515f, () => ShowTab(1));
+            _tabChars = MakeSpriteTab(_tabBar, "TabChars", "btn_chars",  0.525f, 0.675f, () => ShowTab(2));
+            _tabExtra = MakeSpriteTab(_tabBar, "TabExtra", "btn_levels", 0.685f, 0.835f, () => ShowTab(3)); 
             // ---------- home panel (menu art + real buttons + animated Droppy) ----------
             _homePanel = UIFactory.Root(root, "HomePanel");
             // Background drawn as a RawImage straight from the texture (no sprite mesh),
@@ -167,10 +177,24 @@ namespace SaveWaterEG
             ol.effectColor = new Color(0, 0, 0, 0.35f);
             return b;
         }
+        Button MakeSpriteTab(Transform parent, string name, string spriteName, float xMin, float xMax, UnityEngine.Events.UnityAction act)
+        {
+            var rt = UIFactory.Place(parent, name, xMin, 0.1f, xMax, 0.9f);
+            var sprite = Resources.Load<Sprite>("Art/information_tab/" + spriteName);
+            var img = UIFactory.Img(rt, "img", sprite, Color.white);
+            img.preserveAspect = true;
+            img.raycastTarget = true;
+            var b = rt.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(act);
+            return b;
+        }
 
         void ShowHome()
         {
             _tab = -1;
+            if (_tabsBg != null) _tabsBg.gameObject.SetActive(false);
             _homePanel.gameObject.SetActive(true);
             _tabBar.gameObject.SetActive(false);
             _contentWrap.gameObject.SetActive(false);
@@ -184,6 +208,7 @@ namespace SaveWaterEG
         {
             if (tab == _tab) return;
             _tab = tab;
+            if (_tabsBg != null) _tabsBg.gameObject.SetActive(tab != 2);
             _homePanel.gameObject.SetActive(false);
             _tabBar.gameObject.SetActive(tab != 2);       // Characters tab has its own top bar
             _contentWrap.gameObject.SetActive(tab != 2);
@@ -201,10 +226,11 @@ namespace SaveWaterEG
             StyleTab(_tabExtra, tab == 3, ExtraOrange);
         }
 
-        void StyleTab(Button b, bool on, Color onColor)
+            void StyleTab(Button b, bool on, Color onColor)
         {
-            b.GetComponent<Image>().color = on ? onColor : onColor * 0.8f;
-            b.transform.localScale = on ? Vector3.one * 1.07f : Vector3.one;
+            var img = b.targetGraphic as Image;
+            if (img != null) img.color = on ? Color.white : new Color(0.8f, 0.8f, 0.8f);
+            b.transform.localScale = on ? Vector3.one * 1.1f : Vector3.one;
         }
     }
 }
