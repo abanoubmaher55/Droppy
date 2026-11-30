@@ -36,10 +36,7 @@ namespace SaveWaterEG
             // bar always stays in the same spot on the art.
             var bgTex = Resources.Load<Texture2D>("Art/loading_bg");
             float aspect = bgTex != null ? (float)bgTex.width / bgTex.height : 16f / 9f;
-            var stage = UIFactory.Root(canvas.transform, "Stage");
-            var fitter = stage.gameObject.AddComponent<AspectRatioFitter>();
-            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            fitter.aspectRatio = aspect;
+           var stage = UIFactory.Root(canvas.transform, "Stage");
             
 
             if (bgTex != null)

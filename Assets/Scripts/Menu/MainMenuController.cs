@@ -208,9 +208,9 @@ namespace SaveWaterEG
         {
             if (tab == _tab) return;
             _tab = tab;
-            if (_tabsBg != null) _tabsBg.gameObject.SetActive(tab != 2);
+            if (_tabsBg != null) _tabsBg.gameObject.SetActive(true);
             _homePanel.gameObject.SetActive(false);
-            _tabBar.gameObject.SetActive(tab != 2);       // Characters tab has its own top bar
+            _tabBar.gameObject.SetActive(true);      // Characters tab has its own top bar
             _contentWrap.gameObject.SetActive(tab != 2);
             _infoPanel.gameObject.SetActive(tab == 0);
             _chatPanel.gameObject.SetActive(tab == 1);
@@ -225,7 +225,6 @@ namespace SaveWaterEG
             StyleTab(_tabChars, tab == 2, CharsPurple);
             StyleTab(_tabExtra, tab == 3, ExtraOrange);
         }
-
             void StyleTab(Button b, bool on, Color onColor)
         {
             var img = b.targetGraphic as Image;
