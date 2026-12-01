@@ -10,7 +10,7 @@ namespace SaveWaterEG
     public class MainMenuController : MonoBehaviour
     {
         RectTransform _homePanel, _tabBar, _contentWrap;
-        RectTransform _infoPanel, _chatPanel, _charsPanel, _extraPanel;
+        RectTransform _infoPanel, _chatPanel, _charsPanel, _extraPanel, _levelsPanel;
         RectTransform _tabsBg;
         Button _tabInfo, _tabChat, _tabChars, _tabExtra;
 
@@ -111,6 +111,12 @@ namespace SaveWaterEG
             charsCtl.onTab = ShowTab;
             charsCtl.onHome = ShowHome;
 
+            // Levels tab: full screen too (own top tabs, back arrow, progress, islands)
+            _levelsPanel = UIFactory.Root(root, "LevelsPanel");
+            var levelsCtl = _levelsPanel.gameObject.AddComponent<LevelsTabController>();
+            levelsCtl.onTab = ShowTab;
+            levelsCtl.onHome = ShowHome;
+
             ShowHome();
         }
 
@@ -199,6 +205,7 @@ namespace SaveWaterEG
             _tabBar.gameObject.SetActive(false);
             _contentWrap.gameObject.SetActive(false);
             _charsPanel.gameObject.SetActive(false);
+            _levelsPanel.gameObject.SetActive(false);
             UIFactory.AddPopIn(_homePanel.gameObject);
             _homePanel.gameObject.SetActive(false);
             _homePanel.gameObject.SetActive(true);
@@ -211,12 +218,13 @@ namespace SaveWaterEG
             if (_tabsBg != null) _tabsBg.gameObject.SetActive(true);
             _homePanel.gameObject.SetActive(false);
             _tabBar.gameObject.SetActive(true);      // Characters tab has its own top bar
-            _contentWrap.gameObject.SetActive(tab != 2);
+            _contentWrap.gameObject.SetActive(tab != 2 && tab != 3);
             _infoPanel.gameObject.SetActive(tab == 0);
             _chatPanel.gameObject.SetActive(tab == 1);
             _charsPanel.gameObject.SetActive(tab == 2);
-            _extraPanel.gameObject.SetActive(tab == 3);
-            var active = tab == 0 ? _infoPanel : tab == 1 ? _chatPanel : tab == 2 ? _charsPanel : _extraPanel;
+            _extraPanel.gameObject.SetActive(false);
+            _levelsPanel.gameObject.SetActive(tab == 3);
+            var active = tab == 0 ? _infoPanel : tab == 1 ? _chatPanel : tab == 2 ? _charsPanel : _levelsPanel;
             UIFactory.AddPopIn(active.gameObject);
             active.gameObject.SetActive(false);
             active.gameObject.SetActive(true);

@@ -164,6 +164,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   duration: 3.5
+<<<<<<< HEAD
 --- !u!1 &941842302
 GameObject:
   m_ObjectHideFlags: 0
@@ -447,12 +448,17 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 679283963e23da7408c0cc75a881a565, type: 3}
+=======
+>>>>>>> 912d757b3ccbab1d22aa412b96cdb0ab0d21baba
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 100001}
+<<<<<<< HEAD
   - {fileID: 1846995662}
   - {fileID: 941842305}
   - {fileID: 1917111487}
   - {fileID: 2046290786}
+=======
+>>>>>>> 912d757b3ccbab1d22aa412b96cdb0ab0d21baba
