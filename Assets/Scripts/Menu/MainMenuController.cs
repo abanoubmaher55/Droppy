@@ -66,8 +66,8 @@ namespace SaveWaterEG
             backBtn.onClick.AddListener(ShowHome);
             _tabInfo  = MakeSpriteTab(_tabBar, "TabInfo",  "btn_info",   0.205f, 0.355f, () => ShowTab(0));
             _tabChat  = MakeSpriteTab(_tabBar, "TabChat",  "btn_chat",   0.365f, 0.515f, () => ShowTab(1));
-            _tabChars = MakeSpriteTab(_tabBar, "TabChars", "btn_chars",  0.525f, 0.675f, () => ShowTab(2));
-            _tabExtra = MakeSpriteTab(_tabBar, "TabExtra", "btn_levels", 0.685f, 0.835f, () => ShowTab(3)); 
+            // Characters and Levels buttons are gone: one Start button leads Start -> Characters -> Levels -> Game
+            _tabChars = MakeSpriteTab(_tabBar, "TabStart", "btn_start", 0.525f, 0.675f, () => ShowTab(2));
             // ---------- home panel (menu art + real buttons + animated Droppy) ----------
             _homePanel = UIFactory.Root(root, "HomePanel");
             // Background drawn as a RawImage straight from the texture (no sprite mesh),
@@ -102,8 +102,7 @@ namespace SaveWaterEG
             // bounces when clicked. Falls back to an invisible click area if the cut-out is missing.
             LiveButton("info", "BtnInfo", 0.391f, 0.250f, 0.518f, 0.465f, 0f, () => ShowTab(0));
             LiveButton("chat", "BtnChat", 0.529f, 0.250f, 0.656f, 0.465f, 1.3f, () => ShowTab(1));
-            LiveButton("levels", "BtnLevels", 0.668f, 0.250f, 0.797f, 0.465f, 2.6f, () => ShowTab(3));
-            LiveButton("chars", "BtnChars", 0.809f, 0.250f, 0.939f, 0.465f, 3.9f, () => ShowTab(2));
+            LiveButton("start", "BtnStart", 0.668f, 0.250f, 0.797f, 0.465f, 2.6f, () => ShowTab(2)); // Start -> Characters
 
             // Characters tab: full screen, on top of everything (has its own top tabs and back arrow)
             _charsPanel = UIFactory.Root(root, "CharsPanel");
@@ -115,6 +114,7 @@ namespace SaveWaterEG
             _levelsPanel = UIFactory.Root(root, "LevelsPanel");
             var levelsCtl = _levelsPanel.gameObject.AddComponent<LevelsTabController>();
             levelsCtl.onTab = ShowTab;
+            levelsCtl.onBack = () => ShowTab(2); // Levels -> back goes to Characters, not the menu
             levelsCtl.onHome = ShowHome;
 
             ShowHome();
@@ -158,7 +158,7 @@ namespace SaveWaterEG
 
         void LiveButton(string art, string name, float xMin, float yMin, float xMax, float yMax, float phase, UnityEngine.Events.UnityAction act)
         {
-            string folder = art == "info" ? "Info" : art == "chat" ? "Chat" : art == "levels" ? "Levels" : "Characters";
+            string folder = art == "info" ? "Info" : art == "chat" ? "Chat" : art == "start" ? "Start" : "Characters";
             var tex = Resources.Load<Texture2D>("Art/main_menu/btn_" + art);
             if (tex == null) tex = Resources.Load<Texture2D>("Art/" + folder + "/btn_" + art);
             if (tex == null) tex = Resources.Load<Texture2D>("Art/btn_" + art); // old flat path fallback
@@ -217,7 +217,7 @@ namespace SaveWaterEG
             _tab = tab;
             if (_tabsBg != null) _tabsBg.gameObject.SetActive(true);
             _homePanel.gameObject.SetActive(false);
-            _tabBar.gameObject.SetActive(true);      // Characters tab has its own top bar
+            _tabBar.gameObject.SetActive(tab == 0 || tab == 1); // Characters and Levels have their own top row
             _contentWrap.gameObject.SetActive(tab != 2 && tab != 3);
             _infoPanel.gameObject.SetActive(tab == 0);
             _chatPanel.gameObject.SetActive(tab == 1);
@@ -228,16 +228,33 @@ namespace SaveWaterEG
             UIFactory.AddPopIn(active.gameObject);
             active.gameObject.SetActive(false);
             active.gameObject.SetActive(true);
-            StyleTab(_tabInfo, tab == 0, InfoBlue);
-            StyleTab(_tabChat, tab == 1, ChatGreen);
-            StyleTab(_tabChars, tab == 2, CharsPurple);
-            StyleTab(_tabExtra, tab == 3, ExtraOrange);
+            LayoutTopTabs(tab);
         }
-            void StyleTab(Button b, bool on, Color onColor)
+
+        // Top buttons sit on the RIGHT edge (back arrow stays at the left). The button of the page you are on is removed
+        // (not dimmed), the remaining ones close up from the left.
+        void LayoutTopTabs(int tab)
         {
-            var img = b.targetGraphic as Image;
-            if (img != null) img.color = on ? Color.white : new Color(0.8f, 0.8f, 0.8f);
-            b.transform.localScale = on ? Vector3.one * 1.1f : Vector3.one;
+            var all = new Button[] { _tabInfo, _tabChat, _tabChars };   // Info, Chat, Start
+            int current = tab == 0 ? 0 : tab == 1 ? 1 : 2;               // Start also covers Characters/Levels
+            int visible = 0;
+            for (int i = 0; i < all.Length; i++) if (i != current) visible++;
+            float x = 0.99f - (visible * 0.15f + (visible - 1) * 0.01f); // right-aligned, closes up toward the right
+            for (int i = 0; i < all.Length; i++)
+            {
+                var b = all[i];
+                if (b == null) continue;
+                bool show = i != current;
+                b.gameObject.SetActive(show);
+                if (!show) continue;
+                var rt = (RectTransform)b.transform;
+                rt.anchorMin = new Vector2(x, 0.1f);
+                rt.anchorMax = new Vector2(x + 0.15f, 0.9f);
+                rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+                rt.localScale = Vector3.one;
+                var g = b.targetGraphic; if (g != null) g.color = Color.white;
+                x += 0.16f;
+            }
         }
     }
 }
