@@ -49,7 +49,8 @@ namespace SaveWaterEG
             _infoPanel = UIFactory.Root(_contentWrap, "InfoPanel");
             _infoPanel.gameObject.AddComponent<InfoTabController>();
             _chatPanel = UIFactory.Root(_contentWrap, "ChatPanel");
-            _chatPanel.gameObject.AddComponent<ChatbotController>();
+            var chatCtl = _chatPanel.gameObject.AddComponent<ChatbotController>();
+            chatCtl.OnClose = ShowHome; // red X in the chat header goes home
             _extraPanel = UIFactory.Root(_contentWrap, "ExtraPanel"); // empty on purpose, add content later
 
             // ---------- top bar ----------
@@ -217,7 +218,8 @@ namespace SaveWaterEG
             _tab = tab;
             if (_tabsBg != null) _tabsBg.gameObject.SetActive(true);
             _homePanel.gameObject.SetActive(false);
-            _tabBar.gameObject.SetActive(tab == 0 || tab == 1); // Characters and Levels have their own top row
+            _tabBar.gameObject.SetActive(tab == 0); // chat (1) is full screen with no top bar; Characters and Levels have their own top row
+            SetContentFullScreen(tab == 1);
             _contentWrap.gameObject.SetActive(tab != 2 && tab != 3);
             _infoPanel.gameObject.SetActive(tab == 0);
             _chatPanel.gameObject.SetActive(tab == 1);
@@ -229,6 +231,14 @@ namespace SaveWaterEG
             active.gameObject.SetActive(false);
             active.gameObject.SetActive(true);
             LayoutTopTabs(tab);
+        }
+
+        // Chat tab: content fills the whole screen. Other tabs: back to the normal area under the top bar.
+        void SetContentFullScreen(bool full)
+        {
+            if (full) { _contentWrap.anchorMin = Vector2.zero; _contentWrap.anchorMax = Vector2.one; }
+            else { _contentWrap.anchorMin = new Vector2(0.025f, 0.015f); _contentWrap.anchorMax = new Vector2(0.975f, 0.845f); }
+            _contentWrap.offsetMin = Vector2.zero; _contentWrap.offsetMax = Vector2.zero;
         }
 
         // Top buttons sit on the RIGHT edge (back arrow stays at the left). The button of the page you are on is removed
