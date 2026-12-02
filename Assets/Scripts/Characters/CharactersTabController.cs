@@ -125,17 +125,13 @@ namespace SaveWaterEG
             // TOP TABS - CENTERED
             // =====================================
 
-            TopTab("btn_info", "TabInfo", 0.205f,
+            // Top buttons on the RIGHT edge. The Start button is not shown here
+            // (we are on its page); Info and Chat stay.
+            TopTab("btn_info", "TabInfo", 0.68f,
                 () => Go(0), false);
 
-            TopTab("btn_chat", "TabChat", 0.365f,
+            TopTab("btn_chat", "TabChat", 0.84f,
                 () => Go(1), false);
-
-            TopTab("btn_chars", "TabChars", 0.525f,
-                null, true);
-
-            TopTab("btn_levels", "TabLevels", 0.685f,
-                () => Go(3), false);
 
             // Back button
             var backRt = UIFactory.Place(
@@ -293,7 +289,6 @@ namespace SaveWaterEG
             }
             else
             {
-              //  raw.rectTransform.localScale = Vector3.one * 1.08f;
             }
         }
 
@@ -375,8 +370,8 @@ namespace SaveWaterEG
             if (_selected < 0)
                 return;
 
-            if (GameManager.I != null)
-                GameManager.I.StartGame();
+            // Characters -> Levels (the game starts from a level card)
+            Go(3);
         }
     }
 }
