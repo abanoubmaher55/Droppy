@@ -90,19 +90,14 @@ namespace SaveWaterEG
 
             var bgTex = LoadOpt("levels_bg");
             if (bgTex == null) bgTex = LoadOpt("characters_tab_bg");
-            // background fills the whole screen (aspect-fill, edges cropped, no side bars); UI stays in the 16:9 stage
+            // background: ONE image stretched over the whole screen (no blur, no border, no crop):
+            // title and banner always visible. Slight stretch if the window is not 16:9.
             var bgRt = UIFactory.Root(root, "BGFill");
-            bgRt.SetSiblingIndex(1); // right above the Sky, below the stage
+            bgRt.SetSiblingIndex(1); // above the Sky, below the stage
             var bgRaw = bgRt.gameObject.AddComponent<RawImage>();
             bgRaw.raycastTarget = false;
             bgRaw.texture = bgTex;
-            if (bgTex != null)
-            {
-                var bgFit = bgRt.gameObject.AddComponent<AspectRatioFitter>();
-                bgFit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-                bgFit.aspectRatio = bgTex.width / (float)Mathf.Max(1, bgTex.height);
-            }
-            else bgRaw.color = new Color(0.42f, 0.76f, 0.96f);
+            if (bgTex == null) bgRaw.color = new Color(0.42f, 0.76f, 0.96f);
 
             // top row, like the mock-up: back arrow (left), tabs, star counter (right)
             // no tab buttons here: only the back arrow (Levels -> Characters)
@@ -134,7 +129,7 @@ namespace SaveWaterEG
             _counterImg.gameObject.SetActive(_counterImg.texture != null);
 
             // progress bar (image is 2986x1280, content is centred)
-            _bar = Pic(_stage, "Progress", null, 0.245f, 0.57f, 0.755f, 0.96f, false);
+            _bar = Pic(_stage, "Progress", null, 0.245f, 0.51f, 0.755f, 0.90f, false);
 
             // cards: level 1 on the LEFT (like the mock-up), a bit smaller going right
             _cards = new RawImage[LevelCount];
