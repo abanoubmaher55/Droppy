@@ -1,5 +1,4 @@
-
-         using UnityEngine;
+using UnityEngine;
 using UnityEngine.UI;
 
 namespace SaveWaterEG
@@ -7,7 +6,8 @@ namespace SaveWaterEG
     // Main menu. Two states:
     //  - Home: the user's menu art full-screen, three big REAL buttons
     //    (المعلومات / الشات بوت / ابدأ) over the art, animated Droppy.
-    //  - Tab view: top bar (back arrow + SaveWaterEG logo only) with the tab content below.
+    //  - Tab view: top bar (home button on the left only - the SaveWaterEG title is drawn
+    //    by the info tab itself, over the banner already in its backdrop) with the tab content below.
     public class MainMenuController : MonoBehaviour
     {
         RectTransform _homePanel, _tabBar, _contentWrap;
@@ -44,12 +44,14 @@ namespace SaveWaterEG
             chatCtl.OnClose = ShowHome; // red X in the chat header goes home
             _extraPanel = UIFactory.Root(_contentWrap, "ExtraPanel"); // empty on purpose, add content later
 
-            // ---------- top bar: back arrow (left) + SaveWaterEG logo only ----------
+            // ---------- top bar: home button (left); the title comes from the info tab's own art ----------
             _tabBar = UIFactory.Place(root, "TopBar", 0, 0.855f, 1, 1);
 
-            // زرار الرجوع
-            var backRt = UIFactory.Place(_tabBar, "Back", 0.012f, 0.06f, 0.075f, 0.94f);
-            var backTex = Resources.Load<Texture2D>("Art/informations_tab/buttons/btn_back");
+            // زرار الهوم (نفس مقاس التصميم)
+            var backRt = UIFactory.Place(_tabBar, "Back", 0.0030f, 0.079f, 0.0714f, 0.964f);
+            // back arrow art we ship (btn_back_arrow). The old btn_home (house) is NOT used any more.
+            var backTex = Resources.Load<Texture2D>("Art/informations_tab/buttons/btn_back_arrow");
+            if (backTex == null) backTex = Resources.Load<Texture2D>("Art/informations_tab/buttons/btn_back");
             if (backTex == null) backTex = Resources.Load<Texture2D>("Art/characters_tab/btn_back");
             Sprite backSprite = null;
             if (backTex != null)
@@ -61,16 +63,7 @@ namespace SaveWaterEG
             backBtn.transition = Selectable.Transition.None;
             backBtn.onClick.AddListener(ShowHome);
 
-            // لوجو اللعبة جنب زرار الرجوع
-            var logoTex = Resources.Load<Texture2D>("Art/main_menu/logo");
-            if (logoTex != null)
-            {
-                var logoRt = UIFactory.Place(_tabBar, "Logo", 0.085f, 0f, 0.30f, 1.06f);
-                var logoSprite = Sprite.Create(logoTex, new Rect(0, 0, logoTex.width, logoTex.height), new Vector2(0.5f, 0.5f), 100f);
-                var logoImg = UIFactory.Img(logoRt, "img", logoSprite, Color.white);
-                logoImg.preserveAspect = true;
-                logoImg.raycastTarget = false;
-            }
+            // لوجو اللعبة: مرسوم جوّه تاب المعلومات نفسه فوق بانر الخلفية
 
             // ---------- home panel (menu art + real buttons + animated Droppy) ----------
             _homePanel = UIFactory.Root(root, "HomePanel");
@@ -204,4 +197,3 @@ namespace SaveWaterEG
         }
     }
 }
-
