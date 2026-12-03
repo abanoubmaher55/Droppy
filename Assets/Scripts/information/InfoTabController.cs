@@ -4,219 +4,192 @@ using UnityEngine.UI;
 
 namespace SaveWaterEG
 {
-    // Info tab: fully interactive water map of Egypt.
-    // Left: real filter checkboxes that show/hide map pins per water type.
-    // Center: drawn Egypt map with real tappable pins (pulse + name pill).
-    // Right: info card (updates on pin tap), Droppy's hint bubble, animated Droppy.
-    // Bottom-left of map: discovery counter sign.
+    // Info tab drawn over the designed backdrop Art/informations_tab/information_bg_.
+    // The art already carries the header, the filter panel frame, the illustrated map,
+    // the compass, the wooden sign, Droppy and his hint bubble - so this controller only
+    // adds the interactive parts on top, in the backdrop's own coordinate space:
+    //   - 4 real filter rows (art with baked icon + label, green check when selected)
+    //   - the "show all" button at the bottom of the filter panel
+    //   - 10 tappable pins on the map (pulse + tap opens the info card)
+    //   - the location info card on the right (hidden until a pin is tapped)
+    //   - the discovery counter under the wooden sign
     public class InfoTabController : MonoBehaviour
     {
-        static readonly string[] Types = { "fresh", "salty", "well", "spring" };
-        static readonly string[] TypeIcons = { "💧", "🌊", "🚰", "👁" };
+        const float BgAspect = 1344f / 756f; // information_bg_ design resolution
+
+        static readonly string[] Types = { "fresh", "salty", "ground", "well", "spring" };
+
+        // pin positions on the backdrop (0..1, y from bottom). No text: names live inside the pin and card images.
+        class Loc { public string id, type; public float x, y; public Loc(string i, string t, float px, float py) { id = i; type = t; x = px; y = py; } }
+        static readonly Loc[] Locs = {
+            new Loc("alex","salty",0.396f,0.723f), new Loc("portsaid","salty",0.535f,0.722f),
+            new Loc("cairo","fresh",0.475f,0.635f), new Loc("siwa","spring",0.314f,0.587f),
+            new Loc("assiut","ground",0.441f,0.460f), new Loc("sharm","salty",0.622f,0.569f),
+            new Loc("aswan","fresh",0.538f,0.334f), new Loc("wadynile","ground",0.353f,0.334f),
+            new Loc("nasser","fresh",0.568f,0.196f), new Loc("wagamal","well",0.323f,0.205f) };
+        // designed filter row art (Art/informations_tab/filter buttons), aligned with Types
+        static readonly string[] FilterArt = { "fresh_water", "salt_water", "ground_water", "wells", "Natural-eyes" };
 
         readonly Dictionary<string, bool> _enabled = new Dictionary<string, bool>();
-        readonly Dictionary<string, Image> _checks = new Dictionary<string, Image>();
-        readonly Dictionary<string, Text> _checkMarks = new Dictionary<string, Text>();
+        readonly Dictionary<string, Image> _rowImgs = new Dictionary<string, Image>();
+        readonly Dictionary<string, Sprite> _rowNormal = new Dictionary<string, Sprite>();
+        readonly Dictionary<string, Sprite> _rowSel = new Dictionary<string, Sprite>();
         readonly List<GameObject> _pins = new List<GameObject>();
-        readonly List<MapLocation> _pinLocs = new List<MapLocation>();
-        readonly HashSet<string> _discovered = new HashSet<string>();
-
-        Text _cardTitle, _cardType, _cardBody, _counter;
-        Image _cardIcon;
-        RectTransform _cardIconBg;
-        List<MapLocation> _locations;
+        readonly List<Loc> _pinLocs = new List<Loc>();
+        RectTransform _card, _cardImageRt;
+        Image _cardImage;
 
         void Start()
         {
-            _locations = GameData.LoadLocations();
-            foreach (var t in Types) _enabled[t] = true;
+                        foreach (var t in Types) _enabled[t] = true;
             var root = (RectTransform)transform;
 
-            BuildFilters(root);
-            BuildMap(root);
-            BuildRightColumn(root);
+            // stage keeps the backdrop's 16:9 so every overlay stays aligned with the art
+            var stage = UIFactory.Root(root, "Stage");
+            var fit = stage.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fit.aspectRatio = BgAspect;
+
+            var bgTex = Resources.Load<Texture2D>("Art/informations_tab/information_bg_");
+            if (bgTex != null)
+            {
+                var raw = stage.gameObject.AddComponent<RawImage>();
+                raw.texture = bgTex;
+                raw.color = Color.white;
+                raw.raycastTarget = false;
+            }
+            else
+            {
+                Debug.LogWarning("[SaveWaterEG] Art/informations_tab/information_bg_ NOT found");
+                UIFactory.Panel(stage, "bg", new Color(0.42f, 0.76f, 0.96f));
+            }
+
+            BuildFilters(stage);
+            BuildPins(stage);
+            BuildCard(stage);
+            UpdateChecks();
             RefreshPins();
-            ShowWelcome();
         }
 
-        // ---------------- left: filter panel ----------------
-        void BuildFilters(RectTransform root)
+        // ---------------- left: filter rows on the baked panel ----------------
+        void BuildFilters(RectTransform stage)
         {
-            var panel = UIFactory.Place(root, "Filters", 0f, 0f, 0.185f, 1f);
-            UIFactory.Panel(panel, "bg", new Color(1f, 1f, 1f, 0.94f));
-
-            var headRt = UIFactory.Place(panel, "Head", 0.03f, 0.90f, 0.97f, 0.995f);
-            var head = UIFactory.Label(headRt, "t", "🔽 فلتر أنواع المياه", 26, new Color(0.08f, 0.4f, 0.75f));
-            head.fontStyle = FontStyle.Bold;
-
             for (int i = 0; i < Types.Length; i++)
             {
                 string type = Types[i];
-                float y1 = 0.885f - i * 0.115f, y0 = y1 - 0.10f;
-                var rowRt = UIFactory.Place(panel, "row_" + type, 0.03f, y0, 0.97f, y1);
-                var row = UIFactory.MakeButton(rowRt, "b", "", 20, new Color(0.93f, 0.96f, 1f), Color.white, () => Toggle(type));
-
-                var dotRt = UIFactory.Place(rowRt, "dot", 0.78f, 0.18f, 0.97f, 0.82f);
-                var dot = UIFactory.Img(dotRt, "d", Resources.Load<Sprite>("Art/circle"), GameData.TypeColor(type));
-                dot.raycastTarget = false;
-                var iconRt = UIFactory.Place(rowRt, "icon", 0.78f, 0.18f, 0.97f, 0.82f);
-                var ic = UIFactory.Label(iconRt, "i", TypeIcons[i], 22, Color.white);
-                ic.raycastTarget = false;
-
-                var labRt = UIFactory.Place(rowRt, "lab", 0.16f, 0.1f, 0.76f, 0.9f);
-                var lab = UIFactory.Label(labRt, "t", GameData.TypeLabel(type), 23, new Color(0.12f, 0.25f, 0.4f), TextAnchor.MiddleRight);
-                lab.raycastTarget = false;
-
-                var chkRt = UIFactory.Place(rowRt, "chk", 0.02f, 0.22f, 0.14f, 0.78f);
-                var chk = UIFactory.Img(chkRt, "c", Resources.Load<Sprite>("Art/circle"), new Color(0.25f, 0.8f, 0.3f));
-                chk.raycastTarget = false;
-                var markRt = UIFactory.Place(rowRt, "mark", 0.02f, 0.22f, 0.14f, 0.78f);
-                var mark = UIFactory.Label(markRt, "m", "✔", 20, Color.white);
-                mark.raycastTarget = false;
-                _checks[type] = chk;
-                _checkMarks[type] = mark;
+                // 4 rows inside the panel's white area (backdrop pixels y 258..538, x 28..282)
+                // proportions taken from his reference panel: row pitch 66px, row 254x62px (full panel width), centered in the panel
+                float cy = 283f + i * 70f;
+                float y1 = 1f - (cy - 35f) / 756f;
+                float y0 = 1f - (cy + 35f) / 756f;
+                var rowRt = UIFactory.Place(stage, "row_" + type, 155f / 1344f - 131f / 1344f, y0, 155f / 1344f + 131f / 1344f, y1);
+                var artBase = "Art/filter_rows/" + FilterArt[i]; // pastel rows (made from his filter art)
+                var artTex = Resources.Load<Texture2D>(artBase);
+                var artTexSel = Resources.Load<Texture2D>(artBase + "_selected");
+                if (artTex == null || artTexSel == null)
+                {
+                    artBase = "Art/informations_tab/filter buttons/" + FilterArt[i];
+                    artTex = Resources.Load<Texture2D>(artBase);
+                    artTexSel = Resources.Load<Texture2D>(artBase + "_selected");
+                }
+                if (artTex != null && artTexSel != null)
+                {
+                    var normal = Sprite.Create(artTex, new Rect(0, 0, artTex.width, artTex.height), new Vector2(0.5f, 0.5f), 100f);
+                    var sel = Sprite.Create(artTexSel, new Rect(0, 0, artTexSel.width, artTexSel.height), new Vector2(0.5f, 0.5f), 100f);
+                    var rowImg = UIFactory.Img(rowRt, "img", normal, Color.white);
+                    rowImg.preserveAspect = false; // stretch to fill the row
+                    var rowBtn = rowRt.gameObject.AddComponent<Button>();
+                    rowBtn.targetGraphic = rowImg;
+                    rowBtn.transition = Selectable.Transition.None;
+                    var capturedType = type;
+                    rowBtn.onClick.AddListener(() => Toggle(capturedType));
+                    _rowImgs[type] = rowImg;
+                    _rowNormal[type] = normal;
+                    _rowSel[type] = sel;
+                }
+                else
+                {
+                    UIFactory.MakeButton(rowRt, "b", "", 20,
+                        new Color(0.93f, 0.96f, 1f), new Color(0.12f, 0.25f, 0.4f), () => Toggle(type));
+                }
                 UIFactory.AddPopIn(rowRt.gameObject);
             }
 
-            var allRt = UIFactory.Place(panel, "All", 0.06f, 0.30f, 0.94f, 0.40f);
-            var all = UIFactory.MakeButton(allRt, "b", "🔄 عرض الكل", 24, new Color(0.1f, 0.55f, 0.95f), Color.white, ShowAll);
-            all.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
-
-            // discovery counter sign (wood style)
-            var signRt = UIFactory.Place(panel, "Sign", 0.04f, 0.03f, 0.96f, 0.24f);
-            UIFactory.Panel(signRt, "bg", new Color(0.55f, 0.35f, 0.16f));
-            var signT = UIFactory.Place(signRt, "t1", 0.05f, 0.5f, 0.95f, 0.95f);
-            var st = UIFactory.Label(signT, "t", "💧 اكتشف مصادر المياه", 20, new Color(1f, 0.95f, 0.8f));
-            st.fontStyle = FontStyle.Bold;
-            var cntRt = UIFactory.Place(signRt, "t2", 0.05f, 0.05f, 0.95f, 0.5f);
-            _counter = UIFactory.Label(cntRt, "t", "", 24, Color.white);
-            _counter.fontStyle = FontStyle.Bold;
+            // "show all" button at the bottom of the panel
+            var allRt = UIFactory.Place(stage, "All", 155f / 1344f - 131f / 1344f, 1f - (642f + 28f) / 756f, 155f / 1344f + 131f / 1344f, 1f - (642f - 28f) / 756f);
+            var showAllTex = Resources.Load<Texture2D>("Art/filter_rows/show_all_button"); // "عرض الكل", dark blue
+            if (showAllTex == null) showAllTex = Resources.Load<Texture2D>("Art/show_all_button");
+            if (showAllTex == null) showAllTex = Resources.Load<Texture2D>("Art/informations_tab/filter buttons/select_all");
+            if (showAllTex != null)
+            {
+                var sp = Sprite.Create(showAllTex, new Rect(0, 0, showAllTex.width, showAllTex.height), new Vector2(0.5f, 0.5f), 100f);
+                var img = UIFactory.Img(allRt, "img", sp, Color.white);
+                img.preserveAspect = false; // stretch to fill
+                var btn = allRt.gameObject.AddComponent<Button>();
+                btn.targetGraphic = img;
+                btn.transition = Selectable.Transition.None;
+                btn.onClick.AddListener(ShowAll);
+            }
+            else
+            {
+                UIFactory.MakeButton(allRt, "b", "", 24, new Color(0.1f, 0.55f, 0.95f), Color.white, ShowAll);
+            }
         }
 
-        // ---------------- center: map ----------------
-        void BuildMap(RectTransform root)
+        // ---------------- center: pins on the baked map ----------------
+        void BuildPins(RectTransform stage)
         {
-            var frame = UIFactory.Place(root, "MapFrame", 0.195f, 0f, 0.80f, 1f);
-            UIFactory.Panel(frame, "bg", new Color(0.10f, 0.55f, 0.95f, 0f));
-            // map holder keeps the map image aspect so pins stay aligned
-            var holder = UIFactory.Sub(frame, "Map", Vector2.zero, Vector2.one, new Vector2(12, 12), new Vector2(-12, -12));
-            var fit = holder.gameObject.AddComponent<AspectRatioFitter>();
-            fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            fit.aspectRatio = 1.2f;
-            var mapSprite = Resources.Load<Sprite>("Art/egypt_map");
-            var mapImg = UIFactory.Img(holder, "img", mapSprite != null ? mapSprite : UIFactory.WhiteSprite(),
-                mapSprite != null ? Color.white : new Color(0.9f, 0.8f, 0.6f), false);
-            mapImg.type = Image.Type.Simple;
-            mapImg.raycastTarget = true;
-            // tapping the map itself (not a pin) reminds the kid to tap the pins
-            var mapBtn = mapImg.gameObject.AddComponent<Button>();
-            mapBtn.transition = Selectable.Transition.None;
-            mapBtn.onClick.AddListener(ShowWelcome);
+            // tapping the map itself (not a pin) closes the info card
+            UIFactory.GhostButton(stage, "mapHit", 0.21f, 0f, 0.75f, 1f, HideCard);
 
-            // sea labels (shaped Arabic over the seas)
-            SeaLabel(holder, "البحر الأبيض المتوسط", 0.22f, 0.93f);
-            SeaLabel(holder, "البحر الأحمر", 0.80f, 0.34f);
-
-            // pins
-            foreach (var loc in _locations)
+            foreach (var loc in Locs)
             {
                 float x = Mathf.Clamp01(loc.x), y = Mathf.Clamp01(loc.y);
-                var pin = UIFactory.Place(holder, "pin_" + loc.id, x - 0.055f, y - 0.075f, x + 0.055f, y + 0.075f);
+                var pinSprite = LoadPinSprite(loc.id);
+                Debug.Log("[SaveWaterEG] pin " + loc.id + " -> " + (pinSprite == null ? "NOT FOUND" : (_lastCompact ? "pins_compact (new art)" : "OLD pin art (copy pins_compact folder!)")));
+                if (pinSprite != null)
+                {
+                    // labeled pin art; the teardrop tip sits 23.5% up from the bottom of the image
+                    float tip = _lastCompact ? 0.4994f : 0.235f;
+                    // every pin gets the same height; width follows its art (Wadi El Gamal's label is longer)
+                    float fh = _lastCompact ? 0.0700f * BgAspect * (1654f / 1840f) : 0.0700f * BgAspect * 1.5745f;
+                    float fw = fh / BgAspect * (pinSprite.rect.width / pinSprite.rect.height);
+                    var pin = UIFactory.Place(stage, "pin_" + loc.id,
+                        x - fw / 2f, y - tip * fh, x + fw / 2f, y + (1f - tip) * fh);
+                    var img = UIFactory.Img(pin, "img", pinSprite, Color.white);
+                    img.raycastTarget = false;
+                    UIFactory.AddPulse(pin.gameObject, 0.025f, 2.0f); // very subtle motion, just enough to feel alive
 
-                var circleRt = UIFactory.Place(pin, "c", 0.18f, 0.42f, 0.82f, 1f);
-                var circ = UIFactory.Img(circleRt, "ci", Resources.Load<Sprite>("Art/circle"), GameData.TypeColor(loc.type));
+                    var b = UIFactory.GhostButton(pin, "hit", 0, 0, 1, 1, null);
+                    var captured = loc;
+                    b.onClick.AddListener(() => OpenCard(captured));
+                    _pins.Add(pin.gameObject);
+                    _pinLocs.Add(loc);
+                    continue;
+                }
+                Debug.LogWarning("[SaveWaterEG] pin image NOT found for " + loc.id);
+                // fallback: colored dot + name pill
+                var pinFb = UIFactory.Place(stage, "pin_" + loc.id, x - 0.05f, y - 0.06f, x + 0.05f, y + 0.06f);
+                var circ = UIFactory.Img(pinFb, "ci", UIFactory.WhiteSprite(), GameData.TypeColor(loc.type));
                 circ.raycastTarget = false;
-                var icRt = UIFactory.Place(pin, "i", 0.18f, 0.42f, 0.82f, 1f);
-                var ic = UIFactory.Label(icRt, "t", TypeIcon(loc.type), 22, Color.white);
-                ic.raycastTarget = false;
-                UIFactory.AddPulse(circleRt.gameObject, 0.10f, 2.5f);
-
-                var pillRt = UIFactory.Place(pin, "pill", 0f, 0f, 1f, 0.36f);
-                UIFactory.Panel(pillRt, "bg", new Color(0.05f, 0.25f, 0.5f, 0.92f))
-                    .GetComponent<Image>().raycastTarget = false;
-                var nameT = UIFactory.Label(pillRt, "t", loc.name, 17, Color.white);
-                nameT.raycastTarget = false;
-
-                var b = UIFactory.GhostButton(pin, "hit", 0, 0, 1, 1, null);
-                var captured = loc;
-                b.onClick.AddListener(() => OpenCard(captured));
-                _pins.Add(pin.gameObject);
+                var bFb = UIFactory.GhostButton(pinFb, "hit", 0, 0, 1, 1, null);
+                var capturedFb = loc;
+                bFb.onClick.AddListener(() => OpenCard(capturedFb));
+                _pins.Add(pinFb.gameObject);
                 _pinLocs.Add(loc);
             }
-
-            // counter sign at the map's bottom-left corner
-            var signRt = UIFactory.Place(frame, "Corner", 0.02f, 0.02f, 0.24f, 0.09f);
-            signRt.gameObject.SetActive(false); // counter lives in the filter panel sign
         }
 
-        void SeaLabel(Transform parent, string text, float x, float y)
+        // ---------------- right: info card (hidden until a pin is tapped) ----------------
+        void BuildCard(RectTransform stage)
         {
-            var rt = UIFactory.Place(parent, "sea", x - 0.14f, y - 0.03f, x + 0.14f, y + 0.03f);
-            var t = UIFactory.Label(rt, "t", text, 22, Color.white);
-            t.fontStyle = FontStyle.Bold;
-            t.raycastTarget = false;
-            var ol = t.gameObject.AddComponent<Outline>();
-            ol.effectColor = new Color(0.05f, 0.35f, 0.6f, 0.8f);
+            _card = UIFactory.Place(stage, "Card", 0.748f, 0.47f, 0.986f, 0.79f);
+            _cardImageRt = UIFactory.Place(_card, "infoimg", 0f, 0f, 1f, 1f);
+            _cardImage = UIFactory.Img(_cardImageRt, "img", null, Color.white);
+            _cardImage.preserveAspect = true;
+            _cardImage.raycastTarget = false;
+            _card.gameObject.SetActive(false);
         }
-
-        // ---------------- right: card + bubble + Droppy ----------------
-        void BuildRightColumn(RectTransform root)
-        {
-            var col = UIFactory.Place(root, "Right", 0.81f, 0f, 1f, 1f);
-
-            // info card
-            var card = UIFactory.Place(col, "Card", 0f, 0.44f, 1f, 1f);
-            UIFactory.Panel(card, "bg", new Color(1f, 1f, 1f, 0.97f));
-
-            var titleRt = UIFactory.Place(card, "title", 0.04f, 0.85f, 0.96f, 0.99f);
-            UIFactory.Panel(titleRt, "bg", new Color(0.98f, 0.72f, 0.12f));
-            _cardTitle = UIFactory.Label(titleRt, "t", "", 27, Color.white);
-            _cardTitle.fontStyle = FontStyle.Bold;
-
-           var chipRt = UIFactory.Place(card, "chip", 0.04f, 0.70f, 0.96f, 0.83f);
-            _cardIconBg = UIFactory.Place(chipRt, "cbg", 0.84f, 0.12f, 0.99f, 0.88f);
-            _cardIcon = UIFactory.Img(_cardIconBg, "c", Resources.Load<Sprite>("Art/circle"), Color.white);
-            _cardIcon.raycastTarget = false;
-            var chipIcon = UIFactory.Place(chipRt, "ci", 0.84f, 0.12f, 0.99f, 0.88f);
-            var chipIconT = UIFactory.Label(chipIcon, "t", "", 22, Color.white);
-            chipIconT.raycastTarget = false;
-
-            _cardType = UIFactory.Label(chipRt, "t", "", 21, new Color(0.9f, 0.4f, 0.1f), TextAnchor.MiddleRight);
-            var typeRt = _cardType.rectTransform;
-            typeRt.anchorMin = new Vector2(0.02f, 0.05f);
-            typeRt.anchorMax = new Vector2(0.81f, 0.95f);
-            typeRt.offsetMin = Vector2.zero;
-            typeRt.offsetMax = Vector2.zero;
-            _cardType.raycastTarget = false;
-
-            _cardType.gameObject.name = "chipText";
-            _cardIconBg.gameObject.name = "chipBg";
-            _chipIconText = chipIconT;
-
-            var bodyRt = UIFactory.Place(card, "body", 0.06f, 0.04f, 0.94f, 0.67f);
-            _cardBody = UIFactory.Label(bodyRt, "t", "", 21, new Color(0.15f, 0.25f, 0.4f), TextAnchor.UpperRight);
-            _card = card;
-
-            // hint bubble
-            var bubble = UIFactory.Place(col, "Bubble", 0.03f, 0.24f, 0.97f, 0.41f);
-            UIFactory.Panel(bubble, "bg", new Color(1f, 1f, 1f, 0.95f));
-            var bt = UIFactory.Label(bubble, "t", "اضغط على أي علامة على الخريطة لتتعرف على نوع المياه! 💧", 19, new Color(0.1f, 0.35f, 0.6f));
-            bt.fontStyle = FontStyle.Bold;
-            UIFactory.AddPulse(bubble.gameObject, 0.02f, 2f);
-
-            // animated Droppy
-           
-            var droppyRt = UIFactory.Place(col, "Droppy", 0.12f, 0f, 0.88f, 0.23f);
-            var droppySprite = MainMenuController.LoadDroppySprite();
-            if (droppySprite != null)
-            {
-                UIFactory.Img(droppyRt, "img", droppySprite, Color.white);
-                droppyRt.gameObject.AddComponent<DroppyAnimator>();
-            }
-        }
-
-        RectTransform _card;
-        Text _chipIconText;
 
         // ---------------- behavior ----------------
         void Toggle(string type)
@@ -237,9 +210,9 @@ namespace SaveWaterEG
         {
             foreach (var t in Types)
             {
-                bool on = _enabled[t];
-                _checks[t].color = on ? new Color(0.25f, 0.8f, 0.3f) : new Color(0.75f, 0.78f, 0.82f);
-                _checkMarks[t].text = on ? "✔" : "";
+                Image img;
+                if (_rowImgs.TryGetValue(t, out img))
+                    img.sprite = _enabled[t] ? _rowSel[t] : _rowNormal[t];
             }
         }
 
@@ -247,48 +220,110 @@ namespace SaveWaterEG
         {
             for (int i = 0; i < _pins.Count; i++)
                 _pins[i].SetActive(_enabled[_pinLocs[i].type]);
-            UpdateCounter();
         }
 
-        void OpenCard(MapLocation loc)
+        void OpenCard(Loc loc)
         {
-            ArabicText.Set(_cardTitle, loc.name);
-            ArabicText.Set(_cardType, GameData.TypeLabel(loc.type));
-            _cardType.color = GameData.TypeColor(loc.type) * 0.9f;
-            _cardIcon.color = GameData.TypeColor(loc.type);
-            _chipIconText.text = TypeIcon(loc.type);
-            ArabicText.Set(_cardBody, loc.description);
-            _discovered.Add(loc.id);
-            UpdateCounter();
+            var infoPath = InfoPath(loc.id);
+            var infoTex = infoPath == null ? null : Resources.Load<Texture2D>(infoPath);
+            if (infoTex == null) return;
+            _cardImage.sprite = Sprite.Create(infoTex, new Rect(0, 0, infoTex.width, infoTex.height), new Vector2(0.5f, 0.5f), 100f);
             UIFactory.AddPopIn(_card.gameObject);
             _card.gameObject.SetActive(false);
             _card.gameObject.SetActive(true);
         }
 
-        void ShowWelcome()
+        void HideCard()
         {
-            ArabicText.Set(_cardTitle, "أهلاً بك! 🌍");
-            ArabicText.Set(_cardType, "خريطة المياه في مصر");
-            _cardType.color = new Color(0.1f, 0.55f, 0.95f);
-            _cardIcon.color = new Color(0.1f, 0.55f, 0.95f);
-            _chipIconText.text = "🗺";
-            ArabicText.Set(_cardBody, "دي خريطة مصر وعليها أهم مصادر المياه.\n\n✅ استخدم الفلتر على الشمال عشان تظهر أو تخفي كل نوع مياه.\n\n👆 اضغط على أي علامة على الخريطة عشان تقرأ عنها هنا!");
-            UpdateCounter();
+            if (_card != null) _card.gameObject.SetActive(false);
         }
 
-        void UpdateCounter()
+        // map location id -> designed info card under Assets/Resources
+        static string InfoPath(string id)
         {
-            int total = _locations.Count;
-            int n = _discovered.Count;
-            ArabicText.Set(_counter, n >= total && total > 0
-                ? "برافو! اكتشفت كل الأماكن 🎉"
-                : "اكتشفت " + n + " من " + total);
+            switch (id)
+            {
+                case "alex": return "Art/informations_tab/informations/Alex_info";
+                case "portsaid": return "Art/informations_tab/informations/Bort Said_info";
+                case "cairo": return "Art/informations_tab/informations/Cairo_info";
+                case "siwa": return "Art/informations_tab/informations/Siwa Oasis_info";
+                case "assiut": return "Art/informations_tab/informations/Assiut_info";
+                case "sharm": return "Art/informations_tab/informations/Sharm El Shaikh_info";
+                case "aswan": return "Art/informations_tab/informations/Aswan_info";
+                case "wadynile": return "Art/informations_tab/informations/WadiElneil_info";
+                case "nasser": return "Art/informations_tab/informations/Nasser Lake_info";
+                case "wagamal": return "Art/informations_tab/informations/Wadi El Gemal Protected Area_info";
+                default: return null;
+            }
         }
 
-        string TypeIcon(string type)
+        // Robust pin loader: Texture2D, then Sprite, then any asset in Art/pins whose name matches
+        // (ignores case), then his original governorate icon.
+        static bool _lastCompact;
+        static Sprite LoadPinSprite(string id)
         {
-            for (int i = 0; i < Types.Length; i++) if (Types[i] == type) return TypeIcons[i];
-            return "💧";
+            _lastCompact = true;
+            var cTex = Resources.Load<Texture2D>("Art/pins_compact/" + System.IO.Path.GetFileName(PinPath(id)));
+            if (cTex != null) return Sprite.Create(cTex, new Rect(0, 0, cTex.width, cTex.height), new Vector2(0.5f, 0.5f), 100f);
+            _lastCompact = false;
+            string[] paths = { PinPath(id), AltPinPath(id) };
+            foreach (var p in paths)
+            {
+                var tex = Resources.Load<Texture2D>(p);
+                if (tex != null) return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                var sp = Resources.Load<Sprite>(p);
+                if (sp != null) return sp;
+            }
+            string want = System.IO.Path.GetFileName(PinPath(id)).ToLowerInvariant();
+            foreach (var t in Resources.LoadAll<Texture2D>("Art/pins"))
+                if (t.name.ToLowerInvariant() == want)
+                    return Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f);
+            foreach (var sp in Resources.LoadAll<Sprite>("Art/pins"))
+                if (sp.name.ToLowerInvariant() == want) return sp;
+            // last resort: any pin / governorate icon whose name contains the key (e.g. "alex" finds Alex_icon or alexandria)
+            string key = id == "alex" ? "alex" : id == "portsaid" ? "port" : id == "wagamal" ? "gem" : id;
+            foreach (var folder in new[] { "Art/pins", "Art/informations_tab/governorate icons" })
+                foreach (var t in Resources.LoadAll<Texture2D>(folder))
+                {
+                    string n = t.name.ToLowerInvariant();
+                    if (n.Contains(key) && !n.StartsWith("img")) return Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f);
+                }
+            return null;
+        }
+
+        // fallback: his original governorate icons (same pin art)
+        static string AltPinPath(string id)
+        {
+            const string d = "Art/informations_tab/governorate icons/";
+            switch (id)
+            {
+                case "alex": return d + "Alex_icon";
+                case "portsaid": return d + "Port Said_icon";
+                case "cairo": return d + "Cairo_icon";
+                case "siwa": return d + "Siwa Oasis_icon";
+                case "assiut": return d + "Assiut_icon";
+                case "sharm": return d + "Sharm El Sheikh_icon";
+                case "aswan": return d + "Aswan_icon";
+                case "wadynile": return d + "1796259233413";
+                case "nasser": return d + "Nasser Lake_icon";
+                case "wagamal": return d + "Wadi El Gemal Protected Area_icon";
+                default: return d + id;
+            }
+        }
+
+        // map location id -> pin art under Assets/Resources
+        static string PinPath(string id)
+        {
+            switch (id)
+            {
+                case "alex": return "Art/pins/alexandria";
+                case "assiut": return "Art/pins/asyut";
+                case "wadynile": return "Art/pins/wadi_el_nil";
+                case "nasser": return "Art/pins/lake_nasser";
+                case "wagamal": return "Art/pins/wadi_el_gamal";
+                default: return "Art/pins/" + id; // portsaid, cairo, siwa, sharm, aswan
+            }
         }
     }
 }
+

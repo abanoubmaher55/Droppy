@@ -1,28 +1,19 @@
-using UnityEngine;
+
+         using UnityEngine;
 using UnityEngine.UI;
 
 namespace SaveWaterEG
 {
     // Main menu. Two states:
     //  - Home: the user's menu art full-screen, three big REAL buttons
-    //    (المعلومات / الشات بوت / الشخصيات) over the art's button row, animated Droppy.
-    //  - Tab view: top bar (home + 3 tabs) with the tab content below.
+    //    (المعلومات / الشات بوت / ابدأ) over the art, animated Droppy.
+    //  - Tab view: top bar (back arrow + SaveWaterEG logo only) with the tab content below.
     public class MainMenuController : MonoBehaviour
     {
         RectTransform _homePanel, _tabBar, _contentWrap;
         RectTransform _infoPanel, _chatPanel, _charsPanel, _extraPanel, _levelsPanel;
         RectTransform _tabsBg;
-        Button _tabInfo, _tabChat, _tabChars, _tabExtra;
-
-        // ===== 4th tab (empty for now). Change the name here, that's all. =====
-        const string ExtraTabName = "المستويات";
-        const string ExtraTabIcon = "🏆";
-        static readonly Color ExtraOrange = new Color(0.98f, 0.55f, 0.12f);
         int _tab = -1;
-
-        static readonly Color InfoBlue = new Color(0.10f, 0.55f, 0.95f);
-        static readonly Color ChatGreen = new Color(0.20f, 0.75f, 0.30f);
-        static readonly Color CharsPurple = new Color(0.55f, 0.30f, 0.85f);
 
         void Start()
         {
@@ -33,8 +24,8 @@ namespace SaveWaterEG
             canvas.gameObject.AddComponent<TransparentButtonFix>();
             var root = canvas.transform;
 
-                        // خلفية السما والمعالم ورا التابات
-            var tabBgTex = Resources.Load<Texture2D>("Art/information_tab/characters_tab_bg");
+            // خلفية السما والمعالم ورا التابات
+            var tabBgTex = Resources.Load<Texture2D>("Art/characters_tab/characters_tab_bg");
             if (tabBgTex != null)
             {
                 _tabsBg = UIFactory.Root(root, "TabsBG");
@@ -43,7 +34,7 @@ namespace SaveWaterEG
                 tabsRaw.raycastTarget = false;
             }
 
-            // ---------- tab content (under the top bar) ----------
+            // ---------- tab content (the info tab draws its own full-screen art) ----------
             _contentWrap = UIFactory.Place(root, "Content", 0.025f, 0.015f, 0.975f, 0.845f);
             UIFactory.Panel(_contentWrap, "sky", new Color(0.42f, 0.76f, 0.96f, 0f));
             _infoPanel = UIFactory.Root(_contentWrap, "InfoPanel");
@@ -53,22 +44,34 @@ namespace SaveWaterEG
             chatCtl.OnClose = ShowHome; // red X in the chat header goes home
             _extraPanel = UIFactory.Root(_contentWrap, "ExtraPanel"); // empty on purpose, add content later
 
-            // ---------- top bar ----------
+            // ---------- top bar: back arrow (left) + SaveWaterEG logo only ----------
             _tabBar = UIFactory.Place(root, "TopBar", 0, 0.855f, 1, 1);
-           
-                        // زرار الرجوع
+
+            // زرار الرجوع
             var backRt = UIFactory.Place(_tabBar, "Back", 0.012f, 0.06f, 0.075f, 0.94f);
-            var backSprite = Resources.Load<Sprite>("Art/information_tab/btn_back");
+            var backTex = Resources.Load<Texture2D>("Art/informations_tab/buttons/btn_back");
+            if (backTex == null) backTex = Resources.Load<Texture2D>("Art/characters_tab/btn_back");
+            Sprite backSprite = null;
+            if (backTex != null)
+                backSprite = Sprite.Create(backTex, new Rect(0, 0, backTex.width, backTex.height), new Vector2(0.5f, 0.5f), 100f);
             var backImg = UIFactory.Img(backRt, "img", backSprite, Color.white);
             backImg.preserveAspect = true;
             var backBtn = backRt.gameObject.AddComponent<Button>();
             backBtn.targetGraphic = backImg;
             backBtn.transition = Selectable.Transition.None;
             backBtn.onClick.AddListener(ShowHome);
-            _tabInfo  = MakeSpriteTab(_tabBar, "TabInfo",  "btn_info",   0.205f, 0.355f, () => ShowTab(0));
-            _tabChat  = MakeSpriteTab(_tabBar, "TabChat",  "btn_chat",   0.365f, 0.515f, () => ShowTab(1));
-            // Characters and Levels buttons are gone: one Start button leads Start -> Characters -> Levels -> Game
-            _tabChars = MakeSpriteTab(_tabBar, "TabStart", "btn_start", 0.525f, 0.675f, () => ShowTab(2));
+
+            // لوجو اللعبة جنب زرار الرجوع
+            var logoTex = Resources.Load<Texture2D>("Art/main_menu/logo");
+            if (logoTex != null)
+            {
+                var logoRt = UIFactory.Place(_tabBar, "Logo", 0.085f, 0f, 0.30f, 1.06f);
+                var logoSprite = Sprite.Create(logoTex, new Rect(0, 0, logoTex.width, logoTex.height), new Vector2(0.5f, 0.5f), 100f);
+                var logoImg = UIFactory.Img(logoRt, "img", logoSprite, Color.white);
+                logoImg.preserveAspect = true;
+                logoImg.raycastTarget = false;
+            }
+
             // ---------- home panel (menu art + real buttons + animated Droppy) ----------
             _homePanel = UIFactory.Root(root, "HomePanel");
             // Background drawn as a RawImage straight from the texture (no sprite mesh),
@@ -121,23 +124,6 @@ namespace SaveWaterEG
             ShowHome();
         }
 
-        void BigMenuButton(Transform parent, string name, string icon, string label, float xMin, Color color, UnityEngine.Events.UnityAction act)
-        {
-            var rt = UIFactory.Place(parent, name, xMin, 0.05f, xMin + 0.165f, 0.33f);
-            var b = UIFactory.MakeButton(rt, "b", "", 30, color, Color.white, act);
-            var ol = b.gameObject.AddComponent<Outline>();
-            ol.effectColor = new Color(0, 0, 0, 0.25f); ol.effectDistance = new Vector2(0, -4);
-            var iconRt = UIFactory.Place(rt, "icon", 0.15f, 0.42f, 0.85f, 0.97f);
-            UIFactory.Label(iconRt, "t", icon, 64, Color.white);
-            var labRt = UIFactory.Place(rt, "label", 0.03f, 0.05f, 0.97f, 0.4f);
-            var t = UIFactory.Label(labRt, "t", label, 34, Color.white);
-            t.fontStyle = FontStyle.Bold;
-            var tol = t.gameObject.AddComponent<Outline>();
-            tol.effectColor = new Color(0, 0, 0, 0.4f);
-            UIFactory.AddPopIn(rt.gameObject);
-        }
-
-
         // Loads a sprite from several paths. Works even if the PNG is imported as "Default" texture (not Sprite).
         public static Sprite LoadDroppySprite()
         {
@@ -174,30 +160,6 @@ namespace SaveWaterEG
             fx.phase = phase;
         }
 
-        Button MakeTab(Transform parent, string name, string label, float xMin, float xMax, Color color, UnityEngine.Events.UnityAction act)
-        {
-            var rt = UIFactory.Place(parent, name, xMin, 0.1f, xMax, 0.9f);
-            var b = UIFactory.MakeButton(rt, "b", label, 30, color, Color.white, act);
-            var t = b.GetComponentInChildren<Text>();
-            t.fontStyle = FontStyle.Bold;
-            var ol = t.gameObject.AddComponent<Outline>();
-            ol.effectColor = new Color(0, 0, 0, 0.35f);
-            return b;
-        }
-        Button MakeSpriteTab(Transform parent, string name, string spriteName, float xMin, float xMax, UnityEngine.Events.UnityAction act)
-        {
-            var rt = UIFactory.Place(parent, name, xMin, 0.1f, xMax, 0.9f);
-            var sprite = Resources.Load<Sprite>("Art/information_tab/" + spriteName);
-            var img = UIFactory.Img(rt, "img", sprite, Color.white);
-            img.preserveAspect = true;
-            img.raycastTarget = true;
-            var b = rt.gameObject.AddComponent<Button>();
-            b.targetGraphic = img;
-            b.transition = Selectable.Transition.None;
-            b.onClick.AddListener(act);
-            return b;
-        }
-
         void ShowHome()
         {
             _tab = -1;
@@ -219,7 +181,7 @@ namespace SaveWaterEG
             if (_tabsBg != null) _tabsBg.gameObject.SetActive(true);
             _homePanel.gameObject.SetActive(false);
             _tabBar.gameObject.SetActive(tab == 0); // chat (1) is full screen with no top bar; Characters and Levels have their own top row
-            SetContentFullScreen(tab == 1);
+            SetContentFullScreen(tab == 0 || tab == 1); // info tab draws its own full-screen art under the top bar
             _contentWrap.gameObject.SetActive(tab != 2 && tab != 3);
             _infoPanel.gameObject.SetActive(tab == 0);
             _chatPanel.gameObject.SetActive(tab == 1);
@@ -230,41 +192,16 @@ namespace SaveWaterEG
             UIFactory.AddPopIn(active.gameObject);
             active.gameObject.SetActive(false);
             active.gameObject.SetActive(true);
-            LayoutTopTabs(tab);
         }
 
-        // Chat tab: content fills the whole screen. Other tabs: back to the normal area under the top bar.
+        // Chat and Info tabs: content fills the whole screen. Other tabs: normal area under the top bar.
         void SetContentFullScreen(bool full)
         {
             if (full) { _contentWrap.anchorMin = Vector2.zero; _contentWrap.anchorMax = Vector2.one; }
             else { _contentWrap.anchorMin = new Vector2(0.025f, 0.015f); _contentWrap.anchorMax = new Vector2(0.975f, 0.845f); }
-            _contentWrap.offsetMin = Vector2.zero; _contentWrap.offsetMax = Vector2.zero;
-        }
-
-        // Top buttons sit on the RIGHT edge (back arrow stays at the left). The button of the page you are on is removed
-        // (not dimmed), the remaining ones close up from the left.
-        void LayoutTopTabs(int tab)
-        {
-            var all = new Button[] { _tabInfo, _tabChat, _tabChars };   // Info, Chat, Start
-            int current = tab == 0 ? 0 : tab == 1 ? 1 : 2;               // Start also covers Characters/Levels
-            int visible = 0;
-            for (int i = 0; i < all.Length; i++) if (i != current) visible++;
-            float x = 0.99f - (visible * 0.15f + (visible - 1) * 0.01f); // right-aligned, closes up toward the right
-            for (int i = 0; i < all.Length; i++)
-            {
-                var b = all[i];
-                if (b == null) continue;
-                bool show = i != current;
-                b.gameObject.SetActive(show);
-                if (!show) continue;
-                var rt = (RectTransform)b.transform;
-                rt.anchorMin = new Vector2(x, 0.1f);
-                rt.anchorMax = new Vector2(x + 0.15f, 0.9f);
-                rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
-                rt.localScale = Vector3.one;
-                var g = b.targetGraphic; if (g != null) g.color = Color.white;
-                x += 0.16f;
-            }
+            _contentWrap.offsetMin = Vector2.zero;
+            _contentWrap.offsetMax = Vector2.zero;
         }
     }
 }
+
