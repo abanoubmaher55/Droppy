@@ -1,6 +1,34 @@
 {
-  "levels": [
+ "levels": [
+  {
+   "level": 1,
+   "title": "المستوى 1: الحنفية المكسورة",
+   "faultName": "حنفية بتنقط",
+   "faultIcon": "🚰",
+   "wastePerSecond": 0.5,
+   "intro": "في حنفية في الشارع بتنقط مياه! روح صلحها بسرعة يا فني.",
+   "faultImage": "Art/faults/role0_l1_hero",
+   "question": "إزاي تصلحه؟ دوس على الصورة الصح:",
+   "choices": [
     {
+<<<<<<< HEAD
+     "text": "نحط جردل تحتها",
+     "image": "Art/faults/role0_l1_c1",
+     "correct": false,
+     "explanation": "الجردل بيجمع المياه بس مش بيصلح العطل، والمياه لسه بتضيع!"
+    },
+    {
+     "text": "نغير الجلدة",
+     "image": "Art/faults/role0_l1_c2",
+     "correct": true,
+     "explanation": "أحسنت! تغيير الجلدة بيوقف التنقيط من جذوره. 👏"
+    },
+    {
+     "text": "نلف عليها جورنال",
+     "image": "Art/faults/role0_l1_c3",
+     "correct": false,
+     "explanation": "الجورنال بيتبل وبيترمي، وده مش إصلاح أبداً!"
+=======
       "level": 1,
       "title": "المستوى 1: الحنفية المكسورة",
       "faultName": "حنفية مكسورة",
@@ -64,6 +92,129 @@
         { "text": "نقفل الزاوية وننادى السباك", "correct": false, "explanation": "قريب! بس قفل الزاوية حل مؤقت، والأطفال الأبطال زيك بيقدروا يغيروا القلب الداخلي." },
         { "text": "نغير قلب السيفون الداخلي", "correct": true, "explanation": "بطل! قلب السيفون التالف هو السبب، وتغييره بيوقف تسريب صامت ممكن يهدر آلاف اللترات في الشهر." }
       ]
+>>>>>>> 0c783d1413d5e04a4a094593ea7a06a299633adc
     }
-  ]
+   ]
+  },
+  {
+   "level": 2,
+   "title": "المستوى 2: المواسير المكسورة",
+   "faultName": "ماسورة مكسورة",
+   "faultIcon": "🔧",
+   "wastePerSecond": 0.65,
+   "intro": "ماسورة في الشارع اتكسرت والمياه بتطلع بقوة! يلا يا بطل.",
+   "faultImage": "Art/faults/role0_l2_hero",
+   "question": "إزاي تصلحه؟ دوس على الصورة الصح:",
+   "choices": [
+    {
+     "text": "نقفل المحبس ونلحم الماسورة",
+     "image": "Art/faults/role0_l2_c1",
+     "correct": true,
+     "explanation": "ممتاز! قفل المحبس الأول وبعدين اللحام هو الإصلاح الصح. 👏"
+    },
+    {
+     "text": "نشيل المياه بالطشت",
+     "image": "Art/faults/role0_l2_c2",
+     "correct": false,
+     "explanation": "المياه جاية من الماسورة أسرع من أي طشت!"
+    },
+    {
+     "text": "نحط عليها طوبة",
+     "image": "Art/faults/role0_l2_c3",
+     "correct": false,
+     "explanation": "الطوبة مش هتستحمل ضغط المياه وهتطير!"
+    }
+   ]
+  },
+  {
+   "level": 3,
+   "title": "المستوى 3: المحبس البايز",
+   "faultName": "محبس بيسرب",
+   "faultIcon": "🚿",
+   "wastePerSecond": 0.8,
+   "intro": "محبس عمود بيسرب مياه طول الوقت! محتاج فني شاطر.",
+   "faultImage": "Art/faults/role0_l3_hero",
+   "question": "إزاي تصلحه؟ دوس على الصورة الصح:",
+   "choices": [
+    {
+     "text": "نربط المحبس كويس أو نغيره",
+     "image": "Art/faults/role0_l3_c1",
+     "correct": true,
+     "explanation": "صح! المحبس البايز لازم يتربط أو يتغير عشان التسريب يقف. 👏"
+    },
+    {
+     "text": "نزوّد فوقه كيس بلاستيك",
+     "image": "Art/faults/role0_l3_c2",
+     "correct": false,
+     "explanation": "الكيس بيتملى ويفرقع، والمياه بتفضل تمشي!"
+    },
+    {
+     "text": "نسيبه لحد ما يبطل لوحده",
+     "image": "Art/faults/role0_l3_c3",
+     "correct": false,
+     "explanation": "التسريب مش بيروح لوحده أبداً، بالعكس بيزيد!"
+    }
+   ]
+  },
+  {
+   "level": 4,
+   "title": "المستوى 4: سيفون مش بيقفل",
+   "faultName": "سيفون شغال",
+   "faultIcon": "🚽",
+   "wastePerSecond": 0.95,
+   "intro": "سيفون في بيت جنب المدرسة ماشي مياه طول اليوم!",
+   "faultImage": "Art/faults/role0_l4_hero",
+   "question": "إزاي تصلحه؟ دوس على الصورة الصح:",
+   "choices": [
+    {
+     "text": "نقفل باب الشقة",
+     "image": "Art/faults/role0_l4_c1",
+     "correct": false,
+     "explanation": "قفل الباب مش بيوقف المياه اللي ماشية في السيفون!"
+    },
+    {
+     "text": "نظبط العوامة أو نغير الجلدة",
+     "image": "Art/faults/role0_l4_c2",
+     "correct": true,
+     "explanation": "برافو! العوامة والجلدة هما سبب سيفون مش بيقفل. 👏"
+    },
+    {
+     "text": "نحط عليه غطا تقيل",
+     "image": "Art/faults/role0_l4_c3",
+     "correct": false,
+     "explanation": "الغطا مش هيغير حاجة، المياه ماشية من جوه!"
+    }
+   ]
+  },
+  {
+   "level": 5,
+   "title": "المستوى 5: الخرطوم المتشقق",
+   "faultName": "خرطوم مياه متشقق",
+   "faultIcon": "💦",
+   "wastePerSecond": 1.1,
+   "intro": "خرطوم ري الجنينة متشقق وبيرش في كل حتة! آخر مهمة يا فني.",
+   "faultImage": "Art/faults/role0_l5_hero",
+   "question": "إزاي تصلحه؟ دوس على الصورة الصح:",
+   "choices": [
+    {
+     "text": "نلفه بلاستر وخلاص",
+     "image": "Art/faults/role0_l5_c1",
+     "correct": false,
+     "explanation": "البلاستر بيفك مع الضغط ويرجع التسريب تاني!"
+    },
+    {
+     "text": "نشيل المياه من الجنينة",
+     "image": "Art/faults/role0_l5_c2",
+     "correct": false,
+     "explanation": "المشكلة في الخرطوم مش في الجنينة!"
+    },
+    {
+     "text": "نقص الجزء المتشقق ونركب وصلة جديدة",
+     "image": "Art/faults/role0_l5_c3",
+     "correct": true,
+     "explanation": "ممتاز يا فني! قص الجزء البايز وتركيب وصلة سليمة هو الحل الصح. 🏆"
+    }
+   ]
+  }
+ ]
 }
