@@ -16,13 +16,18 @@ namespace SaveWaterEG
             var buttons = FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             foreach (var b in buttons)
             {
-                var img = b.GetComponent<Image>();
-                if (img == null)
+                if (b == null) continue;
+
+                // A GameObject can only hold one Graphic, so never try to add an Image
+                // next to a RawImage. Take whatever graphic the button already has.
+                Graphic g = b.targetGraphic;
+                if (g == null) g = b.GetComponent<Graphic>();
+                if (g == null && b.GetComponent<Image>() == null && b.GetComponent<RawImage>() == null)
                 {
-                    img = b.gameObject.AddComponent<Image>();
-                    img.color = new Color(1, 1, 1, 0f); // invisible but raycastable
+                    g = b.gameObject.AddComponent<Image>();
+                    if (g != null) g.color = new Color(1, 1, 1, 0f); // invisible but raycastable
                 }
-                img.raycastTarget = true;
+                if (g != null) g.raycastTarget = true;
             }
         }
     }

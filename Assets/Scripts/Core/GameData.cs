@@ -34,7 +34,8 @@ namespace SaveWaterEG
     [Serializable]
     public class FixChoice
     {
-        public string text;        // choice label (Arabic)
+        public string text;        // choice label (Arabic) shown under the picture
+        public string image;       // Resources path of the cartoon picture, e.g. "Art/faults/role0_l1_c1"
         public bool correct;
         public string explanation; // why wrong / why right (Arabic)
     }
@@ -48,6 +49,8 @@ namespace SaveWaterEG
         public string faultIcon;    // emoji shown on the fault point
         public float wastePerSecond;// liters per second while unfixed
         public string intro;        // shown at level start
+        public string faultImage;   // Resources path of the big fault illustration (hero picture)
+        public string question;     // question line over the pictures, e.g. "إزاي تصلحه؟ دوس على الصورة الصح:"
         public List<FixChoice> choices; // exactly 3, one correct
     }
 
@@ -122,6 +125,40 @@ namespace SaveWaterEG
                         }
             }
             return LoadLevels();
+        }
+
+        // ---------- picture helpers ----------
+
+        static readonly Dictionary<string, Sprite> _spriteCache = new Dictionary<string, Sprite>();
+
+        // Loads a UI sprite from a Resources path (no extension), e.g.
+        // "Art/faults/role0_l1_hero". Works whether the PNG was imported as a
+        // Sprite or as a plain texture, and caches the result.
+        public static Sprite LoadSprite(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            Sprite cached;
+            if (_spriteCache.TryGetValue(resourcePath, out cached)) return cached;
+
+            var sp = Resources.Load<Sprite>(resourcePath);
+            if (sp == null)
+            {
+                var tex = Resources.Load<Texture2D>(resourcePath);
+                if (tex != null)
+                {
+                    // sharp scaling on the answer cards: no point filtering, no wrapping
+                    tex.filterMode = FilterMode.Bilinear;
+                    tex.wrapMode = TextureWrapMode.Clamp;
+                    sp = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+                }
+            }
+            if (sp != null && sp.texture != null)
+            {
+                sp.texture.filterMode = FilterMode.Bilinear;
+                sp.texture.wrapMode = TextureWrapMode.Clamp;
+            }
+            _spriteCache[resourcePath] = sp;
+            return sp;
         }
 
         // Water type helpers (Arabic labels + colors)

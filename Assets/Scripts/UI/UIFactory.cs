@@ -41,7 +41,8 @@ namespace SaveWaterEG
             if (_font == null)
             {
                 // 1) Arabic font bundled by the setup script (Assets/Resources/Fonts/arabic)
-                _font = Resources.Load<Font>("Fonts/arabic");
+                _font = Resources.Load<Font>("Fonts/chat_arabic");
+                if (_font == null) _font = Resources.Load<Font>("Fonts/arabic");
                 if (_font == null)
                 {
                     // 2) OS Arabic-capable font
@@ -79,6 +80,283 @@ namespace SaveWaterEG
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             return rt;
+        }
+
+        // ---- rounded rectangle sprites (9-sliced, so the corner radius survives any size) ----
+
+        static readonly System.Collections.Generic.Dictionary<int, Sprite> _roundCache = new System.Collections.Generic.Dictionary<int, Sprite>();
+        static readonly System.Collections.Generic.Dictionary<int, Sprite> _roundBorderCache = new System.Collections.Generic.Dictionary<int, Sprite>();
+
+        public static Sprite RoundedSprite(int radius = 24, int size = 96)
+        {
+            Sprite cached;
+            if (_roundCache.TryGetValue(radius, out cached) && cached != null) return cached;
+            var tex = BuildRoundTex(radius, size, 0);
+            var sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
+                SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
+            sp.name = "SWG_Round" + radius;
+            _roundCache[radius] = sp;
+            return sp;
+        }
+
+        public static Sprite RoundedBorderSprite(int radius = 24, int stroke = 3, int size = 96)
+        {
+            int key = radius * 100 + stroke;
+            Sprite cached;
+            if (_roundBorderCache.TryGetValue(key, out cached) && cached != null) return cached;
+            var tex = BuildRoundTex(radius, size, stroke);
+            var sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
+                SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
+            sp.name = "SWG_RoundBorder" + radius + "_" + stroke;
+            _roundBorderCache[key] = sp;
+            return sp;
+        }
+
+        static float RoundCoverage(float x, float y, float x0, float y0, float x1, float y1, float r)
+        {
+            float cx = Mathf.Clamp(x, x0 + r, x1 - r);
+            float cy = Mathf.Clamp(y, y0 + r, y1 - r);
+            float dx = x - cx, dy = y - cy;
+            float d = Mathf.Sqrt(dx * dx + dy * dy);
+            return Mathf.Clamp01(r + 0.5f - d);
+        }
+
+        static Texture2D BuildRoundTex(int radius, int size, int stroke)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float fx = x + 0.5f, fy = y + 0.5f;
+                    float outer = RoundCoverage(fx, fy, 0.5f, 0.5f, size - 0.5f, size - 0.5f, radius);
+                    float a = outer;
+                    if (stroke > 0)
+                    {
+                        float inner = RoundCoverage(fx, fy, 0.5f + stroke, 0.5f + stroke,
+                            size - 0.5f - stroke, size - 0.5f - stroke, Mathf.Max(1f, radius - stroke));
+                        a = Mathf.Clamp01(outer - inner);
+                    }
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
+                }
+            }
+            tex.SetPixels32(px); tex.Apply();
+            return tex;
+        }
+
+        // ---- glossy game buttons, stars and simple icons (all drawn in code) ----
+
+        static readonly System.Collections.Generic.Dictionary<int, Sprite> _glossCache = new System.Collections.Generic.Dictionary<int, Sprite>();
+        static Sprite _starSprite;
+        static Sprite _dropSprite;
+        static readonly System.Collections.Generic.Dictionary<int, Sprite> _iconCache = new System.Collections.Generic.Dictionary<int, Sprite>();
+
+        static Color Lighten(Color c, float k) { return new Color(Mathf.Lerp(c.r, 1f, k), Mathf.Lerp(c.g, 1f, k), Mathf.Lerp(c.b, 1f, k), c.a); }
+        static Color Darken(Color c, float k) { return new Color(c.r * (1f - k), c.g * (1f - k), c.b * (1f - k), c.a); }
+
+        // Rounded button face: thick darker rim, smooth vertical gradient and one thin highlight band
+        // that follows the rounded top edge. No ellipse blob, no radial glow, no circles inside.
+        public static Sprite GlossyButtonSprite(Color baseColor, int w = 256, int h = 160)
+        {
+            int key = (Mathf.RoundToInt(baseColor.r * 255) << 16) | (Mathf.RoundToInt(baseColor.g * 255) << 8) | Mathf.RoundToInt(baseColor.b * 255);
+            Sprite cached;
+            if (_glossCache.TryGetValue(key, out cached) && cached != null) return cached;
+
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color32[w * h];
+            float r = h * 0.30f;
+            float e1 = Mathf.Max(2f, h * 0.045f);   // dark outer edge
+            float e2 = Mathf.Max(2f, h * 0.058f);   // light inner bevel
+            Color edge = Darken(baseColor, 0.34f);
+            Color bevel = Lighten(baseColor, 0.66f);
+            Color top = Lighten(baseColor, 0.30f);
+            Color bot = Darken(baseColor, 0.03f);
+            Color hi = Lighten(baseColor, 0.92f);
+
+            for (int y = 0; y < h; y++)
+            {
+                float fy = y + 0.5f;
+                float ty = 1f - fy / h;                       // 1 at the top
+                Color face = Color.Lerp(bot, top, Mathf.Pow(ty, 0.80f));
+                for (int x = 0; x < w; x++)
+                {
+                    float fx = x + 0.5f;
+                    float outer = RoundCoverage(fx, fy, 0.5f, 0.5f, w - 0.5f, h - 0.5f, r);
+                    float c1 = RoundCoverage(fx, fy, 0.5f + e1, 0.5f + e1, w - 0.5f - e1, h - 0.5f - e1, Mathf.Max(1f, r - e1));
+                    float c2 = RoundCoverage(fx, fy, 0.5f + e1 + e2, 0.5f + e1 + e2, w - 0.5f - e1 - e2, h - 0.5f - e1 - e2, Mathf.Max(1f, r - e1 - e2));
+                    Color c;
+                    if (outer - c1 > 0.02f)
+                    {
+                        c = Color.Lerp(edge, Darken(edge, 0.22f), Mathf.Clamp01(1f - ty));
+                    }
+                    else if (c1 - c2 > 0.02f)
+                    {
+                        c = Color.Lerp(bevel, Lighten(bevel, 0.40f), Mathf.Clamp01((ty - 0.35f) * 1.7f));
+                    }
+                    else
+                    {
+                        c = face;
+                        float sh = Mathf.Clamp01(1f - Mathf.Abs(fy - h * 0.26f) / (h * 0.26f));
+                        sh = Mathf.Pow(sh, 2.0f) * 0.45f;
+                        c = Color.Lerp(c, hi, sh);
+                    }
+                    px[y * w + x] = new Color32((byte)(c.r * 255), (byte)(c.g * 255), (byte)(c.b * 255), (byte)(Mathf.Clamp01(outer) * 255));
+                }
+            }
+            tex.SetPixels32(px); tex.Apply();
+            var sp = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+            sp.name = "SWG_Gloss" + key;
+            _glossCache[key] = sp;
+            return sp;
+        }
+
+        // White teardrop (water drop) shape; tint it with Image.color.
+        public static Sprite DropSprite(int size = 128)
+        {
+            if (_dropSprite != null) return _dropSprite;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            var px = new Color32[size * size];
+            float n = size;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float a = 0f;
+                    for (int sy = 0; sy < 3; sy++)
+                    {
+                        for (int sx = 0; sx < 3; sx++)
+                        {
+                            float fx = (x + (sx + 0.5f) / 3f) / n;
+                            float fy = (y + (sy + 0.5f) / 3f) / n;   // 0 bottom, 1 top
+                            float dx = fx - 0.5f;
+                            bool inside = false;
+                            // round belly
+                            float bx = dx, by = fy - 0.36f;
+                            if (bx * bx + by * by <= 0.30f * 0.30f) inside = true;
+                            // pointed top
+                            if (!inside && fy > 0.36f && fy < 0.97f)
+                            {
+                                float hw = 0.30f * (0.97f - fy) / (0.97f - 0.36f);
+                                if (Mathf.Abs(dx) <= hw) inside = true;
+                            }
+                            if (inside) a += 1f / 9f;
+                        }
+                    }
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255));
+                }
+            }
+            tex.SetPixels32(px); tex.Apply();
+            _dropSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _dropSprite.name = "SWG_Drop";
+            return _dropSprite;
+        }
+
+        public static Sprite StarSprite(int size = 128)
+        {
+            if (_starSprite != null) return _starSprite;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            var px = new Color32[size * size];
+            float cx = size * 0.5f, cy = size * 0.5f;
+            float R = size * 0.47f, r = R * 0.44f;
+            var pts = new Vector2[10];
+            for (int i = 0; i < 10; i++)
+            {
+                float ang = -Mathf.PI / 2f + i * Mathf.PI / 5f;
+                float rad = (i % 2 == 0) ? R : r;
+                pts[i] = new Vector2(cx + Mathf.Cos(ang) * rad, cy + Mathf.Sin(ang) * rad);
+            }
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float a = 0f;
+                    for (int sy = 0; sy < 3; sy++)
+                        for (int sx = 0; sx < 3; sx++)
+                            if (InsidePolygon(new Vector2(x + (sx + 0.5f) / 3f, y + (sy + 0.5f) / 3f), pts)) a += 1f / 9f;
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255));
+                }
+            tex.SetPixels32(px); tex.Apply();
+            _starSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _starSprite.name = "SWG_Star";
+            return _starSprite;
+        }
+
+        static bool InsidePolygon(Vector2 p, Vector2[] poly)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                if (((poly[i].y > p.y) != (poly[j].y > p.y)) &&
+                    (p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x))
+                    inside = !inside;
+            }
+            return inside;
+        }
+
+        // 0 = play triangle, 1 = menu bars, 2 = replay ring with arrow
+        public static Sprite IconSprite(int kind, int size = 96)
+        {
+            Sprite cached;
+            if (_iconCache.TryGetValue(kind, out cached) && cached != null) return cached;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            var px = new Color32[size * size];
+            float s = size;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float a = 0f;
+                    for (int sy = 0; sy < 3; sy++)
+                        for (int sx = 0; sx < 3; sx++)
+                        {
+                            float fx = x + (sx + 0.5f) / 3f, fy = y + (sy + 0.5f) / 3f;
+                            bool hit = false;
+                            if (kind == 0)
+                            {
+                                var tri = new[] {
+                                    new Vector2(s * 0.30f, s * 0.18f),
+                                    new Vector2(s * 0.82f, s * 0.50f),
+                                    new Vector2(s * 0.30f, s * 0.82f) };
+                                hit = InsidePolygon(new Vector2(fx, fy), tri);
+                            }
+                            else if (kind == 1)
+                            {
+                                float barH = s * 0.10f;
+                                for (int b = 0; b < 3; b++)
+                                {
+                                    float cy = s * (0.28f + b * 0.22f);
+                                    if (fy > cy - barH / 2f && fy < cy + barH / 2f && fx > s * 0.22f && fx < s * 0.78f) hit = true;
+                                }
+                            }
+                            else
+                            {
+                                float dx = fx - s * 0.5f, dy = fy - s * 0.5f;
+                                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                                float ang = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+                                bool ring = d > s * 0.26f && d < s * 0.38f;
+                                bool gap = ang > -80f && ang < 10f;    // opening for the arrow head
+                                if (ring && !gap) hit = true;
+                                var head = new[] {
+                                    new Vector2(s * 0.62f, s * 0.50f),
+                                    new Vector2(s * 0.88f, s * 0.66f),
+                                    new Vector2(s * 0.66f, s * 0.78f) };
+                                if (InsidePolygon(new Vector2(fx, fy), head)) hit = true;
+                            }
+                            if (hit) a += 1f / 9f;
+                        }
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
+                }
+            tex.SetPixels32(px); tex.Apply();
+            var sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            sp.name = "SWG_Icon" + kind;
+            _iconCache[kind] = sp;
+            return sp;
         }
 
         public static RectTransform Panel(Transform parent, string name, Color color)
@@ -120,7 +398,7 @@ namespace SaveWaterEG
         {
             var rt = Sub(parent, name, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             var img = rt.gameObject.AddComponent<Image>();
-            img.sprite = WhiteSprite(); img.color = bg; img.type = Image.Type.Sliced;
+            img.sprite = RoundedSprite(26); img.color = bg; img.type = Image.Type.Sliced;
             var btn = rt.gameObject.AddComponent<Button>();
             var colors = btn.colors;
             colors.highlightedColor = bg * 1.1f;
