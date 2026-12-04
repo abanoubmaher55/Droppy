@@ -125,37 +125,25 @@ namespace SaveWaterEG
             // TOP TABS - CENTERED
             // =====================================
 
-            // Top buttons on the RIGHT edge. The Start button is not shown here
-            // (we are on its page); Info and Chat stay.
-            TopTab("btn_info", "TabInfo", 0.68f,
-                () => Go(0), false);
-
-            TopTab("btn_chat", "TabChat", 0.84f,
-                () => Go(1), false);
-
-            // Back button
-            var backRt = UIFactory.Place(
+            // No Info / Chat tab buttons on this page: only a back arrow on the top left.
+            var backRaw = Pic(
                 _stage,
                 "Back",
-                0.012f, 0.8637f,
-                0.075f, 0.9913f
+                Load("btn_back"),
+                0.012f, 0.8793f,
+                0.075f, 0.9913f,
+                true
             );
 
-            var backSprite = Resources.Load<Sprite>("Art/information_tab/btn_back");
-
-            var backImg = UIFactory.Img(backRt, "img", backSprite, Color.white);
-            backImg.preserveAspect = true;
-            backImg.raycastTarget = true;
-
-            var backBtn = backRt.gameObject.AddComponent<Button>();
-            backBtn.targetGraphic = backImg;
+            var backBtn = backRaw.gameObject.AddComponent<Button>();
+            backBtn.targetGraphic = backRaw;
             backBtn.transition = Selectable.Transition.None;
-
             backBtn.onClick.AddListener(() =>
             {
                 if (onHome != null)
                     onHome();
             });
+            backRaw.gameObject.AddComponent<MenuButtonFX>().phase = 0f;
 
             // =====================================
             // TITLE
@@ -374,4 +362,4 @@ namespace SaveWaterEG
             Go(3);
         }
     }
-}
+}
