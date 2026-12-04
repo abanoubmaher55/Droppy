@@ -45,8 +45,9 @@ namespace SaveWaterEG
         class Loc { public string id, type; public float x, y; public Loc(string i, string t, float px, float py) { id = i; type = t; x = px; y = py; } }
         static readonly Loc[] Locs = {
             new Loc("alex","salty",0.396f,0.723f), new Loc("portsaid","salty",0.535f,0.722f),
-            new Loc("cairo","fresh",0.475f,0.635f), new Loc("siwa","ground",0.314f,0.587f),
-            new Loc("assiut","fresh",0.441f,0.460f), new Loc("sharm","salty",0.622f,0.569f),
+            new Loc("cairo","fresh",0.475f,0.635f), new Loc("siwa","spring",0.314f,0.587f),   // natural springs, not groundwater - matches his new Siwa card
+            new Loc("assiut","ground",0.441f,0.460f),   // groundwater (مياه جوفية) chip on his Assiut card, green pin
+            new Loc("sharm","salty",0.622f,0.569f),
             new Loc("aswan","fresh",0.538f,0.334f), new Loc("wadynile","fresh",0.353f,0.334f),
             new Loc("nasser","fresh",0.568f,0.196f), new Loc("wagamal","well",0.323f,0.205f) };
         // designed filter row art (Art/filter_rows), aligned with Types
@@ -65,7 +66,7 @@ namespace SaveWaterEG
 
         void Start()
         {
-            Debug.Log("[SaveWaterEG] InfoTab build v19 (04-12): pins bounce by moving, not by scaling (no more flickering line on the pin edge); Aswan, Wadi El Nil, Assiut = fresh (blue pins, his original cards); Siwa = groundwater; title from the art");
+            Debug.Log("[SaveWaterEG] InfoTab build v22 (04-12): the top-bar back arrow gets the same MenuButtonFX hover as the Characters tab arrow; unticking a filter row hides the pins of that water type; Siwa = natural springs, Assiut = groundwater, Wadi El Gamal = wells, Aswan and Wadi El Nil = fresh");
             foreach (var t in Types) _enabled[t] = true;
             var root = (RectTransform)transform;
 
@@ -79,6 +80,54 @@ namespace SaveWaterEG
             RefreshPins();
             ShowDefaultCard(); // the card is open from the start, as in his design
             HideStrayLogo(root); // belt and braces: nothing in this script draws a title any more
+            AttachBackHover(root); // the back arrow is the top bar's button, built by MainMenuController
+        }
+
+        // The back arrow in this tab is NOT built here: MainMenuController makes it as the top bar's
+        // "Back" button, so it only had a plain Button and no hover. The Characters tab arrow carries
+        // MenuButtonFX (grows a little on hover, dips on press, bounces on click) - the exact same
+        // component is added here, so both arrows behave the same. It only touches the arrow's scale.
+        void AttachBackHover(RectTransform root)
+        {
+            var canvas = root.GetComponentInParent<Canvas>();
+            Transform top = canvas != null ? canvas.transform : root;
+            var back = FindBackButton(top);
+            if (back == null)
+            {
+                Debug.LogWarning("[SaveWaterEG] info tab: back arrow not found, hover not added");
+                return;
+            }
+            var fx = back.GetComponent<MenuButtonFX>();
+            if (fx == null) fx = back.gameObject.AddComponent<MenuButtonFX>();
+            fx.phase = 0f; // same phase as the Characters tab arrow
+            Debug.Log("[SaveWaterEG] info tab back arrow hover attached to " + back.name);
+        }
+
+        // Finds the top bar's back arrow: the button named "Back" under TopBar, else any un-fx'd
+        // button that shows the btn_back art (in case the object was renamed in his project).
+        static Transform FindBackButton(Transform root)
+        {
+            var btns = root.GetComponentsInChildren<Button>(true);
+            Transform loose = null;
+            for (int i = 0; i < btns.Length; i++)
+            {
+                var t = btns[i].transform;
+                if (t.GetComponent<MenuButtonFX>() != null) continue; // the Characters tab arrow already has it
+                if (t.name != "Back") continue;
+                if (t.parent != null && t.parent.name == "TopBar") return t;
+                if (loose == null) loose = t;
+            }
+            if (loose != null) return loose;
+            for (int i = 0; i < btns.Length; i++)
+            {
+                var t = btns[i].transform;
+                if (t.GetComponent<MenuButtonFX>() != null) continue;
+                var img = btns[i].targetGraphic as Image;
+                if (img == null || img.sprite == null || img.sprite.texture == null) continue;
+                string n = img.sprite.texture.name.ToLowerInvariant();
+                if (n.Contains("btn_back") || n.Contains("back_arrow")) return t;
+            }
+            return null;
         }
 
         // This tab no longer draws any title: the word "Information" is baked into information_bg_.
@@ -395,6 +444,7 @@ namespace SaveWaterEG
             _enabled[type] = !_enabled[type];
             UpdateChecks();
             RefreshPins();
+            Debug.Log("[SaveWaterEG] filter " + type + " -> " + (_enabled[type] ? "ticked" : "unticked") + "; pins on the map: " + VisiblePinList());
         }
 
         void ShowAll()
@@ -402,6 +452,7 @@ namespace SaveWaterEG
             foreach (var t in Types) _enabled[t] = true;
             UpdateChecks();
             RefreshPins();
+            Debug.Log("[SaveWaterEG] filter show all; pins on the map: " + VisiblePinList());
         }
 
         void UpdateChecks()
@@ -414,12 +465,38 @@ namespace SaveWaterEG
             }
         }
 
+        // Shows exactly the pins whose water type is ticked in the filter panel, and hides the rest.
+        // Called on every row tap, on the show-all button, and once after the build.
         void RefreshPins()
         {
             for (int i = 0; i < _pins.Count; i++)
-                _pins[i].SetActive(_enabled[_pinLocs[i].type]);
+            {
+                bool on;
+                if (!_enabled.TryGetValue(_pinLocs[i].type, out on)) on = true; // unknown type: never hide a pin by accident
+                if (_pins[i].activeSelf != on) _pins[i].SetActive(on);
+            }
             // the open card belongs to a place: hide it if its water type just got switched off
-            if (_cardLoc != null && !_enabled[_cardLoc.type]) HideCard();
+            if (_cardLoc != null)
+            {
+                bool on;
+                if (_enabled.TryGetValue(_cardLoc.type, out on) && !on) HideCard();
+            }
+        }
+
+        // Names of the pins on screen right now, printed to the Console on every toggle so a
+        // wrong type mapping shows up immediately instead of looking like "the filter does nothing".
+        string VisiblePinList()
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < _pinLocs.Count; i++)
+            {
+                bool on;
+                _enabled.TryGetValue(_pinLocs[i].type, out on);
+                if (!on) continue;
+                if (sb.Length > 0) sb.Append(", ");
+                sb.Append(_pinLocs[i].id);
+            }
+            return sb.Length == 0 ? "(none)" : sb.ToString();
         }
 
         void OpenCard(Loc loc)
