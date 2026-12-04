@@ -45,8 +45,8 @@ namespace SaveWaterEG
         class Loc { public string id, type; public float x, y; public Loc(string i, string t, float px, float py) { id = i; type = t; x = px; y = py; } }
         static readonly Loc[] Locs = {
             new Loc("alex","salty",0.396f,0.723f), new Loc("portsaid","salty",0.535f,0.722f),
-            new Loc("cairo","fresh",0.475f,0.635f), new Loc("siwa","spring",0.314f,0.587f),
-            new Loc("assiut","ground",0.441f,0.460f), new Loc("sharm","salty",0.622f,0.569f),
+            new Loc("cairo","fresh",0.475f,0.635f), new Loc("siwa","ground",0.314f,0.587f),
+            new Loc("assiut","fresh",0.441f,0.460f), new Loc("sharm","salty",0.622f,0.569f),
             new Loc("aswan","fresh",0.538f,0.334f), new Loc("wadynile","fresh",0.353f,0.334f),
             new Loc("nasser","fresh",0.568f,0.196f), new Loc("wagamal","well",0.323f,0.205f) };
         // designed filter row art (Art/filter_rows), aligned with Types
@@ -65,7 +65,7 @@ namespace SaveWaterEG
 
         void Start()
         {
-            Debug.Log("[SaveWaterEG] InfoTab build v15c (03-12): title from the art only (logo_title never used); card keeps his 27%-of-width size and grows up, never over Droppy's text");
+            Debug.Log("[SaveWaterEG] InfoTab build v19 (04-12): pins bounce by moving, not by scaling (no more flickering line on the pin edge); Aswan, Wadi El Nil, Assiut = fresh (blue pins, his original cards); Siwa = groundwater; title from the art");
             foreach (var t in Types) _enabled[t] = true;
             var root = (RectTransform)transform;
 
@@ -348,7 +348,7 @@ namespace SaveWaterEG
                         cx - mfw / 2f, cy - tip * mfh, cx + mfw / 2f, cy + (1f - tip) * mfh);
                     var img = UIFactory.Img(pin, "img", pinSprite, Color.white);
                     img.raycastTarget = false;
-                    UIFactory.AddPulse(pin.gameObject, 0.025f, 2.0f); // very subtle motion, just enough to feel alive
+                    pin.gameObject.AddComponent<PinBob>(); // bounce by moving: scaling re-sampled the big pin texture every frame and made a thin line flicker on its edge
 
                     var b = UIFactory.GhostButton(pin, "hit", 0, 0, 1, 1, null);
                     var captured = loc;
@@ -525,6 +525,34 @@ namespace SaveWaterEG
                 case "wagamal": return "Art/pins/wadi_el_gamal";
                 default: return "Art/pins/" + id; // portsaid, cairo, siwa, sharm, aswan
             }
+        }
+    }
+
+    // Bounces a map pin by MOVING it instead of scaling it.
+    // The pin art is a ~1840 px wide texture drawn at ~50 px on screen. Scaling it a
+    // little every frame makes the GPU re-sample that texture at a slightly different
+    // ratio each frame, so the pin's 1 px white outline and its baked-in soft shadow
+    // shimmer: a thin line appears and hops along the pin's edge while it bounces.
+    // Moving the rect re-samples nothing, so the outline and shadow stay clean.
+    public class PinBob : MonoBehaviour
+    {
+        public float amp = 0.0025f;   // travel, as a share of the map's height
+        public float speed = 2.0f;
+        RectTransform _rt;
+        Vector2 _home;
+
+        void Start()
+        {
+            _rt = (RectTransform)transform;
+            _home = _rt.anchoredPosition;
+        }
+
+        void Update()
+        {
+            var parent = _rt.parent as RectTransform;
+            if (parent == null) return;
+            float y = Mathf.Sin(Time.time * speed) * amp * parent.rect.height;
+            _rt.anchoredPosition = _home + new Vector2(0f, y);
         }
     }
 }
