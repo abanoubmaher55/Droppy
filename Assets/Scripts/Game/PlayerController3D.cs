@@ -8,7 +8,9 @@ namespace SaveWaterEG
     [RequireComponent(typeof(CharacterController))]
     public class PlayerController3D : MonoBehaviour
     {
-        public float speed = 7f;
+        public float speed = 5.5f;
+        public float runMultiplier = 1.85f;
+        public KeyCode runKey = KeyCode.Space;
         public float turnSpeed = 12f;
         public float bound = 68f;
         public Vector3 center = Vector3.zero;
@@ -56,8 +58,11 @@ namespace SaveWaterEG
                 transform.rotation = Quaternion.Slerp(transform.rotation, look, turnSpeed * Time.deltaTime);
             }
 
+            bool isRunning = dir.sqrMagnitude > 0.001f && Input.GetKey(runKey);
+            float moveSpeed = isRunning ? speed * runMultiplier : speed;
+
             _vy += Physics.gravity.y * Time.deltaTime;
-            Vector3 vel = dir * speed + Vector3.up * _vy;
+            Vector3 vel = dir * moveSpeed + Vector3.up * _vy;
             var flags = _cc.Move(vel * Time.deltaTime);
             if ((flags & CollisionFlags.Below) != 0) _vy = -0.5f;
 

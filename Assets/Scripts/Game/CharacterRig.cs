@@ -14,11 +14,12 @@ namespace SaveWaterEG
     // projects where the Animation module is not enabled in the manifest.
     public class CharacterRig : MonoBehaviour
     {
-        public const float TargetHeight = 1.7f;
+        public const float TargetHeight = 2.5f;
 
         Component _anim;                 // UnityEngine.Animator via reflection (may be null)
         bool _hasSpeed;
         MethodInfo _setFloat;
+        readonly object[] _setFloatArgs = new object[2];
         Transform _legL, _legR, _armL, _armR;
         float _swing;
         float _speed;
@@ -37,16 +38,21 @@ namespace SaveWaterEG
         // Builds a rig under `parent` for the given prefab name (may be missing).
         public static CharacterRig Create(Transform parent, string prefabName, Color tint, bool withLimbs)
         {
-            var holder = new GameObject("Rig_" + prefabName);
+            var prefab = Resources.Load<GameObject>("Characters/" + prefabName);
+            return CreateFromPrefab(parent, prefabName, prefab, tint, withLimbs);
+        }
+
+        // Builds a rig under `parent` from an explicit prefab (falls back to placeholder when null).
+        public static CharacterRig CreateFromPrefab(Transform parent, string label, GameObject prefab, Color tint, bool withLimbs)
+        {
+            var holder = new GameObject("Rig_" + label);
             holder.transform.SetParent(parent, false);
             holder.transform.localPosition = Vector3.zero;
             var rig = holder.AddComponent<CharacterRig>();
 
-            var prefab = Resources.Load<GameObject>("Characters/" + prefabName);
-            GameObject visual = null;
             if (prefab != null)
             {
-                visual = Instantiate(prefab, holder.transform);
+                var visual = Instantiate(prefab, holder.transform);
                 visual.transform.localPosition = Vector3.zero;
                 visual.transform.localRotation = Quaternion.identity;
                 StripPhysics(visual);
@@ -55,7 +61,7 @@ namespace SaveWaterEG
             }
             else
             {
-                visual = rig.BuildPlaceholder(holder.transform, tint, withLimbs);
+                rig.BuildPlaceholder(holder.transform, tint, withLimbs);
             }
             return rig;
         }
@@ -113,12 +119,13 @@ namespace SaveWaterEG
                 float k = TargetHeight / b.size.y;
                 visual.transform.localScale = visual.transform.localScale * k;
             }
-            // recompute and lift so feet touch y=0 (holder origin = feet)
+            // recompute and lift so feet touch parent origin (holder origin = feet)
             rends = visual.GetComponentsInChildren<Renderer>();
             b = rends[0].bounds;
             foreach (var r in rends) b.Encapsulate(r.bounds);
+            float targetMinY = visual.transform.parent != null ? visual.transform.parent.position.y : 0f;
             var wp = visual.transform.position;
-            wp.y -= b.min.y;
+            wp.y += (targetMinY - b.min.y);
             visual.transform.position = wp;
         }
 
@@ -184,7 +191,12 @@ namespace SaveWaterEG
         {
             if (_anim != null && _hasSpeed)
             {
-                try { _setFloat.Invoke(_anim, new object[] { "Speed", _speed }); }
+                try
+                {
+                    _setFloatArgs[0] = "Speed";
+                    _setFloatArgs[1] = _speed;
+                    _setFloat.Invoke(_anim, _setFloatArgs);
+                }
                 catch (Exception) { /* keep playing without animation */ }
                 return;
             }

@@ -14,7 +14,7 @@ namespace SaveWaterEG
         public float bound = 68f;                // playable clamp
         public float roadY = 0f;                 // top surface height of roads
         public float sidewalkY = 0f;             // top surface height of sidewalks
-        public float moveSpeed = 7f;             // player walk speed
+        public float moveSpeed = 5.5f;             // player walk speed
         public float wasteScale = 1f;            // scales wastePerSecond for larger cities
     }
 
@@ -126,7 +126,7 @@ namespace SaveWaterEG
             float halfSpanX = (maxX - minX) * 0.5f + roadHalfW + 3f;
             float halfSpanZ = (maxZ - minZ) * 0.5f + roadHalfW + 3f;
             res.bound = Mathf.Max(halfSpanX, halfSpanZ);
-            res.moveSpeed = 7f;
+            res.moveSpeed = 5.5f;
             res.wasteScale = res.graph.pitch > 40f ? 0.30f : 1f;
 
             int sx = res.graph.sizeX >= 6 ? 1 : 0;

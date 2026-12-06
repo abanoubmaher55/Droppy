@@ -47,8 +47,11 @@ namespace SaveWaterEG
         Dictionary<RoadNode, int> _distField;
         float _arrowTimer;
         float _wrongWayTimer;
+        float _wrongWayCooldown;
         float _badDirectionTime;
-        int _lastDist = -1;
+        float _prevRemainingDist = -1f;
+        Vector3 _prevPlayerPos;
+        bool _hasPrevPos;
 
         void Start()
         {
@@ -61,7 +64,7 @@ namespace SaveWaterEG
             BuildCamera();
             BuildPlayer(role);
             BuildFault(idx);
-            int npcCount = _city.graph.nodes.Count > 25 ? 16 : 9;
+            int npcCount = _city.graph.nodes.Count > 25 ? 42 : 20;
             BuildNpcs(npcCount, 555 + idx);
             BuildHud();
             ShowIntro();
@@ -112,11 +115,11 @@ namespace SaveWaterEG
             // starts in the sky and drops in with Droppy at the level start
             go.transform.position = _city.spawn + Vector3.up * 9f;
             var cc = go.AddComponent<CharacterController>();
-            cc.height = 1.7f;
-            cc.radius = 0.45f;
-            cc.center = new Vector3(0, 0.85f, 0);
+            cc.height = CharacterRig.TargetHeight;
+            cc.radius = 0.6f;
+            cc.center = new Vector3(0, CharacterRig.TargetHeight * 0.5f, 0);
             cc.slopeLimit = 50f;
-            cc.stepOffset = 0.4f;
+            cc.stepOffset = 0.5f;
 
             string prefabName = CharacterRig.RolePrefabNames[role % CharacterRig.RolePrefabNames.Length];
             _playerRig = CharacterRig.Create(go.transform, prefabName,
@@ -153,13 +156,16 @@ namespace SaveWaterEG
         {
             var rng = new System.Random(seed);
             float sidewalkOffset = _city.roadHalfWidth + 1.4f;
-            for (int i = 0; i < count; i++)
+            int spawned = 0;
+            int maxAttempts = count * 4;
+            for (int i = 0; i < maxAttempts && spawned < count; i++)
             {
                 var start = _city.graph.nodes[rng.Next(_city.graph.nodes.Count)];
                 // don't start an NPC on top of the fault or the player
                 if ((start.pos - _faultPos).sqrMagnitude < 25f) continue;
                 if ((start.pos - _city.spawn).sqrMagnitude < 25f) continue;
                 NpcWalker.Spawn(_city.graph, start, rng, sidewalkOffset, _city.sidewalkY);
+                spawned++;
             }
         }
 
@@ -212,11 +218,55 @@ namespace SaveWaterEG
             _minimap.target = _player;
             _minimap.SetFault(_faultPos);
 
-            // wrong-way warning (center, hidden)
-            var warnRt = UIFactory.Place(canvas.transform, "Warn", 0.2f, 0.62f, 0.8f, 0.72f);
-            UIFactory.Panel(warnRt, "bg", new Color(0.9f, 0.25f, 0.15f, 0.92f));
-            _wrongWayText = UIFactory.Label(warnRt, "t", "⚠️ أنت ماشي غلط، لازم تمشي في المكان الصح", 30, Color.white);
+            // Droppy wrong-way speech bubble (top-center, hidden)
+            var warnRt = UIFactory.Place(canvas.transform, "Warn", 0.16f, 0.70f, 0.84f, 0.85f);
+            var warnBg = warnRt.gameObject.AddComponent<Image>();
+            warnBg.sprite = UIFactory.RoundedSprite(32);
+            warnBg.type = Image.Type.Sliced;
+            warnBg.color = new Color(1f, 0.98f, 0.93f, 0.96f);
+            warnBg.raycastTarget = false;
+
+            var warnBorderRt = UIFactory.Place(warnRt, "border", 0f, 0f, 1f, 1f);
+            var warnBorder = warnBorderRt.gameObject.AddComponent<Image>();
+            warnBorder.sprite = UIFactory.RoundedBorderSprite(32, 4);
+            warnBorder.type = Image.Type.Sliced;
+            warnBorder.color = new Color(0.13f, 0.55f, 0.95f, 1f);
+            warnBorder.raycastTarget = false;
+
+            // Droppy portrait on the right side of the speech bubble
+            var droppyTex = Resources.Load<Texture2D>("Art/main_menu/droppy") ?? Resources.Load<Texture2D>("Art/Levels_tab/droppy");
+            var avatarRt = UIFactory.Place(warnRt, "droppyIcon", 0.82f, 0.08f, 0.97f, 0.92f);
+            if (droppyTex != null)
+            {
+                var rawAvatar = avatarRt.gameObject.AddComponent<RawImage>();
+                rawAvatar.texture = droppyTex;
+                rawAvatar.raycastTarget = false;
+                var arf = avatarRt.gameObject.AddComponent<AspectRatioFitter>();
+                arf.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                arf.aspectRatio = (float)droppyTex.width / Mathf.Max(1, droppyTex.height);
+            }
+            else
+            {
+                var dropImg = avatarRt.gameObject.AddComponent<Image>();
+                dropImg.sprite = UIFactory.DropSprite(128);
+                dropImg.preserveAspect = true;
+                dropImg.color = new Color(0.13f, 0.55f, 0.95f);
+                dropImg.raycastTarget = false;
+            }
+
+            var speakerRt = UIFactory.Place(warnRt, "speaker", 0.04f, 0.62f, 0.80f, 0.92f);
+            var speakerLbl = UIFactory.Label(speakerRt, "s", "دروبي بتقولك:", 22, new Color(0.08f, 0.45f, 0.85f), TextAnchor.MiddleRight);
+            speakerLbl.fontStyle = FontStyle.Bold;
+            speakerLbl.raycastTarget = false;
+
+            var msgRt = UIFactory.Place(warnRt, "msg", 0.04f, 0.08f, 0.80f, 0.64f);
+            _wrongWayText = UIFactory.Label(msgRt, "t", "أنت ماشي عكس الاتجاه! امشي ورا الأسهم", 28, new Color(0.82f, 0.18f, 0.10f), TextAnchor.MiddleRight);
             _wrongWayText.fontStyle = FontStyle.Bold;
+            _wrongWayText.resizeTextForBestFit = true;
+            _wrongWayText.resizeTextMinSize = 18;
+            _wrongWayText.resizeTextMaxSize = 28;
+            _wrongWayText.raycastTarget = false;
+
             warnRt.gameObject.SetActive(false);
             _warnPanel = warnRt;
 
@@ -838,25 +888,115 @@ namespace SaveWaterEG
 
         void CheckWrongWay()
         {
-            if (_player == null || _distField == null) return;
-            bool moving = JoystickUI.Direction.sqrMagnitude > 0.04f
+            if (_player == null) return;
+            if (_wrongWayCooldown > 0f) _wrongWayCooldown = Mathf.Max(0f, _wrongWayCooldown - 0.5f);
+
+            if (!_hasPrevPos)
+            {
+                _prevPlayerPos = _player.position;
+                _prevRemainingDist = EstimateRemainingDist(_player.position, out _, out _);
+                _hasPrevPos = true;
+                return;
+            }
+
+            Vector3 move = _player.position - _prevPlayerPos;
+            move.y = 0f;
+            _prevPlayerPos = _player.position;
+
+            bool moving = move.magnitude > 0.4f && (JoystickUI.Direction.sqrMagnitude > 0.04f
                 || Mathf.Abs(Input.GetAxisRaw("Horizontal")) > 0.2f
-                || Mathf.Abs(Input.GetAxisRaw("Vertical")) > 0.2f;
-            if (!moving) { _badDirectionTime = 0f; return; }
+                || Mathf.Abs(Input.GetAxisRaw("Vertical")) > 0.2f);
+            if (!moving)
+            {
+                _badDirectionTime = Mathf.Max(0f, _badDirectionTime - 0.25f);
+                return;
+            }
 
-            var node = _city.graph.Nearest(_player.position);
-            int dist;
-            if (!_distField.TryGetValue(node, out dist)) return;
-            if (_lastDist >= 0 && dist > _lastDist) _badDirectionTime += 0.5f;
-            else _badDirectionTime = Mathf.Max(0f, _badDirectionTime - 0.5f);
-            _lastDist = dist;
+            float currRemaining = EstimateRemainingDist(_player.position, out float distToRoad, out bool onWrongBranch);
+            float delta = _prevRemainingDist >= 0f ? (currRemaining - _prevRemainingDist) : 0f;
+            _prevRemainingDist = currRemaining;
 
-            if (_badDirectionTime >= 2.5f && _wrongWayTimer <= 0f)
+            bool farFromArrows = distToRoad > (_city != null ? _city.roadHalfWidth + 12f : 16f);
+
+            if (delta <= -0.3f && !farFromArrows && !onWrongBranch)
+            {
+                // Moving clearly toward the fault along the guided road
+                _badDirectionTime = 0f;
+            }
+            else if (delta > 0.6f || (onWrongBranch && delta >= -0.2f) || (farFromArrows && delta >= -0.2f))
+            {
+                _badDirectionTime += 0.5f;
+            }
+            else
+            {
+                _badDirectionTime = Mathf.Max(0f, _badDirectionTime - 0.25f);
+            }
+
+            if (_badDirectionTime >= 2.0f && _wrongWayTimer <= 0f && _wrongWayCooldown <= 0f)
             {
                 _badDirectionTime = 0f;
-                _wrongWayTimer = 3f;
+                _wrongWayTimer = 3.0f;
+                _wrongWayCooldown = 12.0f;
                 if (_warnPanel != null) _warnPanel.gameObject.SetActive(true);
+                if (_droppy != null) _droppy.AlertWrongWay(3.0f);
             }
+        }
+
+        float EstimateRemainingDist(Vector3 pos, out float distToRoad, out bool onWrongBranch)
+        {
+            distToRoad = 0f;
+            onWrongBranch = false;
+
+            Vector3 pXZ = new Vector3(pos.x, 0f, pos.z);
+            Vector3 fXZ = new Vector3(_faultPos.x, 0f, _faultPos.z);
+            float straightDist = Vector3.Distance(pXZ, fXZ);
+
+            if (_city == null || _city.graph == null || _distField == null)
+                return straightDist;
+
+            var nearest = _city.graph.Nearest(pos);
+            if (nearest == null || !_distField.TryGetValue(nearest, out int hopA))
+                return straightDist;
+
+            float pitch = Mathf.Max(1f, _city.graph.pitch);
+            if (hopA == 0)
+            {
+                distToRoad = Vector3.Distance(pXZ, new Vector3(nearest.pos.x, 0f, nearest.pos.z));
+                if (distToRoad > straightDist) distToRoad = straightDist * 0.5f;
+                return straightDist;
+            }
+
+            // Project onto the closest connected road segment [nearest, nb]
+            Vector3 a = new Vector3(nearest.pos.x, 0f, nearest.pos.z);
+            RoadNode bestNb = null;
+            float bestT = 0f;
+            float bestSegDist = Vector3.Distance(pXZ, a);
+
+            foreach (var nb in nearest.next)
+            {
+                Vector3 b = new Vector3(nb.pos.x, 0f, nb.pos.z);
+                Vector3 ab = b - a;
+                float lenSq = ab.sqrMagnitude;
+                if (lenSq < 0.01f) continue;
+                float t = Mathf.Clamp01(Vector3.Dot(pXZ - a, ab) / lenSq);
+                Vector3 proj = a + ab * t;
+                float d = Vector3.Distance(pXZ, proj);
+                if (bestNb == null || d < bestSegDist)
+                {
+                    bestSegDist = d;
+                    bestNb = nb;
+                    bestT = t;
+                }
+            }
+
+            distToRoad = bestSegDist;
+            if (bestNb == null || !_distField.TryGetValue(bestNb, out int hopB))
+                return hopA * pitch;
+
+            if (hopB > hopA && bestT > 0.25f)
+                onWrongBranch = true;
+
+            return Mathf.Lerp(hopA * pitch, hopB * pitch, bestT);
         }
     }
 }
