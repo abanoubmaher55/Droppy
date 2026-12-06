@@ -7,16 +7,19 @@ namespace SaveWaterEG
     {
         public RoadGraph graph;
         public Vector3 spawn;                    // player spawn (road corner)
+        public Vector3 center;                   // city center in world space
         public List<Vector3> faultSpots;         // roadside spots, far from spawn first
         public Transform root;
         public float roadHalfWidth = 4f;
         public float bound = 68f;                // playable clamp
+        public float roadY = 0f;                 // top surface height of roads
+        public float sidewalkY = 0f;             // top surface height of sidewalks
+        public float moveSpeed = 7f;             // player walk speed
+        public float wasteScale = 1f;            // scales wastePerSecond for larger cities
     }
 
-    // Builds the whole 3D city in code (built-in pipeline safe materials).
-    // If the user imported the free "CITY package" from the Asset Store and the
-    // editor importer copied prefabs into Resources/CityPack, those prefabs are
-    // used for buildings; otherwise low-poly primitive buildings are generated.
+    // Builds the whole 3D city in code (built-in pipeline safe materials),
+    // or binds to an existing scene city (such as El 3asher City) when present.
     public static class CityBuilder
     {
         public const int GridSize = 5;           // 5x5 roads
@@ -30,6 +33,151 @@ namespace SaveWaterEG
             new Color(0.88f, 0.80f, 0.95f), new Color(0.98f, 0.88f, 0.60f),
             new Color(0.70f, 0.85f, 0.85f),
         };
+
+        public static CityResult BindOrBuild(int fallbackSeed)
+        {
+            var marker = Object.FindFirstObjectByType<GeneratedCityMarker>();
+            Transform existing = marker != null ? marker.transform : null;
+            if (existing == null)
+            {
+                var go = GameObject.Find("City");
+                if (go != null) existing = go.transform;
+            }
+            if (existing != null)
+            {
+                var boundCity = BuildFromExisting(existing, marker);
+                if (boundCity != null) return boundCity;
+            }
+            return Build(fallbackSeed);
+        }
+
+        static CityResult BuildFromExisting(Transform root, GeneratedCityMarker marker)
+        {
+            var xs = new List<float>();
+            var zs = new List<float>();
+            float roadHalfW = 5f;
+            float roadY = 0.065f;
+            float sidewalkY = 0.11f;
+
+            Transform roads = root.Find("Roads");
+            if (roads != null)
+            {
+                float maxRoadY = float.MinValue;
+                foreach (Transform ch in roads)
+                {
+                    if (ch.name.StartsWith("Road X"))
+                    {
+                        AddUniqueCoord(xs, ch.position.x);
+                        var r = ch.GetComponent<Renderer>();
+                        if (r != null)
+                        {
+                            roadHalfW = Mathf.Max(roadHalfW, r.bounds.extents.x);
+                            maxRoadY = Mathf.Max(maxRoadY, r.bounds.max.y);
+                        }
+                    }
+                    else if (ch.name.StartsWith("Road Z"))
+                    {
+                        AddUniqueCoord(zs, ch.position.z);
+                        var r = ch.GetComponent<Renderer>();
+                        if (r != null)
+                        {
+                            roadHalfW = Mathf.Max(roadHalfW, r.bounds.extents.z);
+                            maxRoadY = Mathf.Max(maxRoadY, r.bounds.max.y);
+                        }
+                    }
+                }
+                if (maxRoadY > float.MinValue) roadY = maxRoadY + 0.005f;
+            }
+
+            Transform walks = root.Find("Sidewalks");
+            if (walks != null && walks.childCount > 0)
+            {
+                var r = walks.GetChild(0).GetComponent<Renderer>();
+                if (r != null) sidewalkY = r.bounds.max.y;
+            }
+
+            xs.Sort();
+            zs.Sort();
+
+            if (xs.Count < 2 || zs.Count < 2)
+            {
+                int nx = marker != null && marker.blocksX > 0 ? marker.blocksX + 1 : 6;
+                int nz = marker != null && marker.blocksZ > 0 ? marker.blocksZ + 1 : 6;
+                float fallbackPitch = 72f;
+                xs.Clear(); zs.Clear();
+                float hx = (nx - 1) * 0.5f * fallbackPitch;
+                float hz = (nz - 1) * 0.5f * fallbackPitch;
+                for (int i = 0; i < nx; i++) xs.Add(root.position.x + i * fallbackPitch - hx);
+                for (int i = 0; i < nz; i++) zs.Add(root.position.z + i * fallbackPitch - hz);
+            }
+
+            EnsureBuildingColliders(root.Find("Buildings"));
+
+            var res = new CityResult();
+            res.root = root;
+            res.graph = new RoadGraph(xs.ToArray(), zs.ToArray(), roadY);
+            res.roadHalfWidth = roadHalfW;
+            res.roadY = roadY;
+            res.sidewalkY = sidewalkY;
+
+            float minX = xs[0], maxX = xs[xs.Count - 1];
+            float minZ = zs[0], maxZ = zs[zs.Count - 1];
+            res.center = new Vector3((minX + maxX) * 0.5f, roadY, (minZ + maxZ) * 0.5f);
+            float halfSpanX = (maxX - minX) * 0.5f + roadHalfW + 3f;
+            float halfSpanZ = (maxZ - minZ) * 0.5f + roadHalfW + 3f;
+            res.bound = Mathf.Max(halfSpanX, halfSpanZ);
+            res.moveSpeed = 7f;
+            res.wasteScale = res.graph.pitch > 40f ? 0.30f : 1f;
+
+            int sx = res.graph.sizeX >= 6 ? 1 : 0;
+            int sz = res.graph.sizeZ >= 6 ? 1 : 0;
+            res.spawn = res.graph.Node(sx, sz).pos;
+
+            var spots = new List<Vector3>();
+            int mx = res.graph.sizeX - 1;
+            int mz = res.graph.sizeZ - 1;
+            int[,] coords = res.graph.sizeX >= 6 && res.graph.sizeZ >= 6
+                ? new int[,] { { 3, 3 }, { 0, 4 }, { 4, 0 }, { 2, 5 }, { 4, 3 } }
+                : new int[,] { { mx, mz }, { 0, mz }, { mx, 0 }, { mx / 2, mz }, { mx, mz / 2 } };
+
+            for (int i = 0; i < coords.GetLength(0); i++)
+            {
+                int gx = Mathf.Clamp(coords[i, 0], 0, mx);
+                int gz = Mathf.Clamp(coords[i, 1], 0, mz);
+                var n = res.graph.Node(gx, gz);
+                spots.Add(n.pos + new Vector3(0f, 0f, roadHalfW * 0.35f));
+            }
+            res.faultSpots = spots;
+            Debug.Log("SaveWaterEG: bound gameplay to existing city '" + root.name + "' (" + res.graph.sizeX + "x" + res.graph.sizeZ + " roads, pitch=" + res.graph.pitch + ", bound=" + res.bound + ").");
+            return res;
+        }
+
+        static void AddUniqueCoord(List<float> list, float val)
+        {
+            for (int i = 0; i < list.Count; i++)
+                if (Mathf.Abs(list[i] - val) < 0.5f) return;
+            list.Add(val);
+        }
+
+        static void EnsureBuildingColliders(Transform buildings)
+        {
+            if (buildings == null) return;
+            foreach (Transform ch in buildings)
+            {
+                if (ch.GetComponentInChildren<Collider>() != null) continue;
+                var rends = ch.GetComponentsInChildren<Renderer>();
+                if (rends.Length == 0) continue;
+                Bounds b = rends[0].bounds;
+                for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+                var bc = ch.gameObject.AddComponent<BoxCollider>();
+                bc.center = ch.InverseTransformPoint(b.center);
+                Vector3 ls = ch.lossyScale;
+                bc.size = new Vector3(
+                    b.size.x / Mathf.Max(0.001f, Mathf.Abs(ls.x)),
+                    b.size.y / Mathf.Max(0.001f, Mathf.Abs(ls.y)),
+                    b.size.z / Mathf.Max(0.001f, Mathf.Abs(ls.z)));
+            }
+        }
 
         public static CityResult Build(int seed)
         {

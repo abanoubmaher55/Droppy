@@ -57,11 +57,12 @@ namespace SaveWaterEG
             int idx = Mathf.Clamp(GameManager.I.currentLevel, 1, GameData.MaxLevels) - 1;
             _level = idx < faults.Count ? faults[idx] : FallbackLevel(idx);
 
-            _city = CityBuilder.Build(20261125);
+            _city = CityBuilder.BindOrBuild(20261125);
             BuildCamera();
             BuildPlayer(role);
             BuildFault(idx);
-            BuildNpcs(9, 555 + idx);
+            int npcCount = _city.graph.nodes.Count > 25 ? 16 : 9;
+            BuildNpcs(npcCount, 555 + idx);
             BuildHud();
             ShowIntro();
         }
@@ -88,11 +89,14 @@ namespace SaveWaterEG
 
         void BuildCamera()
         {
+            bool hasSkybox = RenderSettings.skybox != null;
             var cam = UIFactory.EnsureCamera(new Color(0.55f, 0.78f, 0.95f));
+            if (hasSkybox) cam.clearFlags = CameraClearFlags.Skybox;
             cam.orthographic = false;
             cam.fieldOfView = 55f;
             cam.transform.position = _city.spawn + new Vector3(0, 12f, -9.5f);
             var fc = cam.gameObject.AddComponent<FollowCamera>();
+            fc.canOrbit = false;
             // target wired after the player exists (BuildPlayer)
             _followCam = fc;
             _mainCam = cam;
@@ -120,6 +124,8 @@ namespace SaveWaterEG
 
             var pc = go.AddComponent<PlayerController3D>();
             pc.bound = _city.bound;
+            pc.center = _city.center;
+            pc.speed = _city.moveSpeed;
             pc.SetRig(_playerRig);
             _pc = pc;
             _pc.enabled = false; // walks once the intro's start button is pressed
@@ -146,13 +152,14 @@ namespace SaveWaterEG
         void BuildNpcs(int count, int seed)
         {
             var rng = new System.Random(seed);
+            float sidewalkOffset = _city.roadHalfWidth + 1.4f;
             for (int i = 0; i < count; i++)
             {
                 var start = _city.graph.nodes[rng.Next(_city.graph.nodes.Count)];
                 // don't start an NPC on top of the fault or the player
                 if ((start.pos - _faultPos).sqrMagnitude < 25f) continue;
                 if ((start.pos - _city.spawn).sqrMagnitude < 25f) continue;
-                NpcWalker.Spawn(_city.graph, start, rng);
+                NpcWalker.Spawn(_city.graph, start, rng, sidewalkOffset, _city.sidewalkY);
             }
         }
 
@@ -173,15 +180,17 @@ namespace SaveWaterEG
 
             // waste counter (top left)
             var wasteRt = UIFactory.Place(canvas.transform, "Waste", 0.02f, 0.9f, 0.3f, 0.99f);
-            UIFactory.Panel(wasteRt, "bg", new Color(0.1f, 0.25f, 0.45f, 0.85f));
+            UIFactory.Panel(wasteRt, "bg", new Color(0.1f, 0.25f, 0.45f, 0.85f)).GetComponent<Image>().raycastTarget = false;
             _wasteText = UIFactory.Label(wasteRt, "t", "x", 30, Color.white);
             _wasteText.fontStyle = FontStyle.Bold;
+            _wasteText.raycastTarget = false;
 
             // level title (top center)
             var titleRt = UIFactory.Place(canvas.transform, "Title", 0.33f, 0.9f, 0.66f, 0.99f);
-            UIFactory.Panel(titleRt, "bg", new Color(0.1f, 0.25f, 0.45f, 0.7f));
+            UIFactory.Panel(titleRt, "bg", new Color(0.1f, 0.25f, 0.45f, 0.7f)).GetComponent<Image>().raycastTarget = false;
             _titleText = UIFactory.Label(titleRt, "t", "x", 28, Color.white);
             _titleText.fontStyle = FontStyle.Bold;
+            _titleText.raycastTarget = false;
 
             // menu button
             var menuRt = UIFactory.Place(canvas.transform, "MenuBtn", 0.02f, 0.8f, 0.1f, 0.89f);
@@ -190,14 +199,16 @@ namespace SaveWaterEG
             // minimap (top right): live render of the city, player + fault as dots
             var mini = UIFactory.Place(canvas.transform, "Minimap", 0.78f, 0.74f, 0.985f, 0.99f);
             var miniBg = UIFactory.Panel(mini, "bg", new Color(0.85f, 0.93f, 1f, 0.9f));
+            miniBg.GetComponent<Image>().raycastTarget = false;
             var frame = miniBg.gameObject.AddComponent<Outline>();
             frame.effectColor = new Color(0.1f, 0.35f, 0.6f);
             var mmLabel = UIFactory.Place(mini, "l", 0, 0.85f, 1, 1f);
-            UIFactory.Label(mmLabel, "t", "الخريطة", 18, new Color(0.1f, 0.35f, 0.6f));
+            var mmTxt = UIFactory.Label(mmLabel, "t", "الخريطة", 18, new Color(0.1f, 0.35f, 0.6f));
+            mmTxt.raycastTarget = false;
             var rawRt = UIFactory.Place(mini, "view", 0.02f, 0.02f, 0.98f, 0.84f);
             var raw = rawRt.gameObject.AddComponent<RawImage>();
             raw.color = Color.white;
-            _minimap = MinimapRig.Create(raw, _mainCam, _city.graph, _city.bound + 12f);
+            _minimap = MinimapRig.Create(raw, _mainCam, _city.graph, _city.bound + 12f, _city.center);
             _minimap.target = _player;
             _minimap.SetFault(_faultPos);
 
@@ -345,6 +356,7 @@ namespace SaveWaterEG
             {
                 _overlay.gameObject.SetActive(false);
                 if (_pc != null) _pc.enabled = true;
+                if (_followCam != null) _followCam.canOrbit = true;
                 running = true;
             }, 0.050f, 0.291f, 32);
             UISoundManager.HookAllStatic();
@@ -354,6 +366,7 @@ namespace SaveWaterEG
         {
             running = false; // freeze waste while deciding (kid-friendly)
             if (_pc != null) _pc.enabled = false;
+            if (_followCam != null) _followCam.canOrbit = false;
             _overlay.gameObject.SetActive(true);
             ClearOverlay();
 
@@ -661,6 +674,7 @@ namespace SaveWaterEG
         {
             over = true;
             if (_pc != null) _pc.enabled = false;
+            if (_followCam != null) _followCam.canOrbit = false;
             int earned = waste < 8f ? 3 : waste < 16f ? 2 : 1;
             GameManager.I.CompleteLevel(_level.level, earned);
             if (_fault != null) _fault.SetFixed();
@@ -738,6 +752,7 @@ namespace SaveWaterEG
             over = true;
             running = false;
             if (_pc != null) _pc.enabled = false;
+            if (_followCam != null) _followCam.canOrbit = false;
             if (_trail != null) _trail.ClearTrail();
             if (_guide != null) _guide.Hide();
             StartCoroutine(ShowScreen(BuildGameOverCard));
@@ -773,7 +788,7 @@ namespace SaveWaterEG
 
             if (running && !over && _player != null)
             {
-                waste += _level.wastePerSecond * Time.deltaTime;
+                waste += _level.wastePerSecond * _city.wasteScale * Time.deltaTime;
                 if (waste >= GameData.WasteLimit) { waste = GameData.WasteLimit; GameOver(); }
 
                 _arrowTimer -= Time.deltaTime;
@@ -808,7 +823,16 @@ namespace SaveWaterEG
             var path = _city.graph.Path(from, to);
             if (path == null) { _trail.ClearTrail(); return; }
             var pts = new List<Vector3>();
-            foreach (var n in path) pts.Add(n.pos);
+            pts.Add(path[0].pos);
+            for (int i = 1; i < path.Count; i++)
+            {
+                Vector3 a = path[i - 1].pos;
+                Vector3 b = path[i].pos;
+                float dist = Vector3.Distance(a, b);
+                int steps = Mathf.Max(1, Mathf.RoundToInt(dist / 22f));
+                for (int s = 1; s <= steps; s++)
+                    pts.Add(Vector3.Lerp(a, b, (float)s / steps));
+            }
             _trail.SetPath(pts);
         }
 

@@ -49,11 +49,12 @@ namespace SaveWaterEG
             Texture2D t;
             return _index.TryGetValue(name, out t) ? t : null;
         }
-        // ---- progress comes from GameManager (stars[] per level, filled by GameplayController.Win) ----
+        // ---- progress comes from GameManager's per-character database ----
         public static int StarsOf(int level)
         {
             var gm = GameManager.I;
-            return (gm != null && level >= 1 && level <= gm.stars.Length) ? gm.stars[level - 1] : 0;
+            if (gm == null || gm.selectedCharacter < 0) return 0;
+            return gm.GetStars(gm.selectedCharacter, level);
         }
         // levels finished in a row from level 1 (a level counts as finished when it has >= 1 star)
         public static int Done
@@ -215,7 +216,11 @@ namespace SaveWaterEG
             _hover = i;
         }
 
-        void OnEnable() { if (_cards != null) Refresh(); }
+        void OnEnable()
+        {
+            _hover = -1;
+            if (_cards != null) Refresh();
+        }
 
         void TopTab(string file, string name, float xMin, UnityEngine.Events.UnityAction act, bool active)
         {
@@ -255,7 +260,17 @@ namespace SaveWaterEG
             if (_counterImg != null)
             {
                 var ct = LoadOpt("star_" + done);
-                if (ct != null && _drawnCounter != null) { _counterImg.texture = ct; _counterImg.gameObject.SetActive(true); _drawnCounter.gameObject.SetActive(false); }
+                if (ct != null && _drawnCounter != null)
+                {
+                    _counterImg.texture = ct;
+                    _counterImg.gameObject.SetActive(true);
+                    _drawnCounter.gameObject.SetActive(false);
+                }
+                else if (_drawnCounter != null)
+                {
+                    _counterImg.gameObject.SetActive(false);
+                    _drawnCounter.gameObject.SetActive(true);
+                }
             }
             for (int i = 0; i < LevelCount; i++)
             {

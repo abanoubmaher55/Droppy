@@ -30,6 +30,8 @@ namespace SaveWaterEG
         int _selected = -1;
 
         RawImage[] _cards;
+        Text[] _progressLabels;
+        static Sprite _cloudSprite;
 
         float[] _cardScale = { 1, 1, 1, 1 };
         float[] _cardTarget = { 1, 1, 1, 1 };
@@ -210,8 +212,26 @@ namespace SaveWaterEG
 
                 b.onClick.AddListener(() => Select(idx));
 
+                var progRt = UIFactory.Place(card.transform, "Prog", 0.50f, 0.86f, 0.98f, 1.03f);
+                var progImg = progRt.gameObject.AddComponent<Image>();
+                progImg.sprite = CloudBadgeSprite();
+                progImg.type = Image.Type.Simple;
+                progImg.preserveAspect = true;
+                progImg.color = Color.white;
+                progImg.raycastTarget = false;
+                var txtRt = UIFactory.Place(progRt, "txt", 0.16f, 0.18f, 0.84f, 0.70f);
+                var progTxt = UIFactory.Label(txtRt, "t", "0/" + GameData.MaxLevels, 22, new Color(0.06f, 0.34f, 0.68f));
+                progTxt.fontStyle = FontStyle.Bold;
+                progTxt.resizeTextForBestFit = true;
+                progTxt.resizeTextMinSize = 14;
+                progTxt.resizeTextMaxSize = 24;
+                progTxt.raycastTarget = false;
+                if (_progressLabels == null) _progressLabels = new Text[4];
+                _progressLabels[i] = progTxt;
+
                 _cards[i] = card;
             }
+            RefreshBadges();
 
             // =====================================
             // PLAY BUTTON
@@ -284,6 +304,114 @@ namespace SaveWaterEG
         {
             if (onTab != null)
                 onTab(tab);
+        }
+
+        static float CloudSignedDist(float x, float y)
+        {
+            const float ax = 1.45f;
+            float d = Mathf.Sqrt((x - 0.25f) * (x - 0.25f) * ax * ax + (y - 0.44f) * (y - 0.44f)) - 0.20f;
+            d = Mathf.Min(d, Mathf.Sqrt((x - 0.46f) * (x - 0.46f) * ax * ax + (y - 0.60f) * (y - 0.60f)) - 0.25f);
+            d = Mathf.Min(d, Mathf.Sqrt((x - 0.66f) * (x - 0.66f) * ax * ax + (y - 0.52f) * (y - 0.52f)) - 0.21f);
+            d = Mathf.Min(d, Mathf.Sqrt((x - 0.78f) * (x - 0.78f) * ax * ax + (y - 0.39f) * (y - 0.39f)) - 0.16f);
+            // Smooth base capsule connecting left & right puffs
+            float bx = Mathf.Clamp(x, 0.25f, 0.78f);
+            d = Mathf.Min(d, Mathf.Sqrt((x - bx) * (x - bx) * ax * ax + (y - 0.34f) * (y - 0.34f)) - 0.14f);
+            return d;
+        }
+
+        static Sprite CloudBadgeSprite(int w = 220, int h = 132)
+        {
+            if (_cloudSprite != null) return _cloudSprite;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color32[w * h];
+
+            Color fillTop = Color.white;
+            Color fillBot = new Color(0.88f, 0.95f, 1f, 1f);
+            Color rimCol = new Color(0.16f, 0.52f, 0.86f, 1f);
+            Color shadowCol = new Color(0.05f, 0.20f, 0.42f, 0.22f);
+            float border = 0.022f;
+            float aa = 0.008f;
+
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float rSum = 0f, gSum = 0f, bSum = 0f, aSum = 0f;
+                    for (int sy = 0; sy < 3; sy++)
+                    {
+                        for (int sx = 0; sx < 3; sx++)
+                        {
+                            float fx = (x + (sx + 0.5f) / 3f) / w;
+                            float fy = (y + (sy + 0.5f) / 3f) / h;
+                            float d = CloudSignedDist(fx, fy);
+                            float dSh = CloudSignedDist(fx, fy + 0.032f);
+
+                            Color sample = new Color(0, 0, 0, 0);
+                            if (d <= 0f)
+                            {
+                                float t = Mathf.Clamp01((fy - 0.20f) / 0.65f);
+                                sample = Color.Lerp(fillBot, fillTop, t);
+                            }
+                            else if (d <= border)
+                            {
+                                float t = Mathf.Clamp01((d - (border - aa)) / aa);
+                                sample = rimCol;
+                                sample.a = 1f - t;
+                            }
+                            else if (dSh <= border)
+                            {
+                                float t = Mathf.Clamp01((dSh - (border - aa)) / aa);
+                                sample = shadowCol;
+                                sample.a *= (1f - t);
+                            }
+
+                            rSum += sample.r * sample.a;
+                            gSum += sample.g * sample.a;
+                            bSum += sample.b * sample.a;
+                            aSum += sample.a;
+                        }
+                    }
+
+                    float a = Mathf.Clamp01(aSum / 9f);
+                    if (a > 0.001f)
+                    {
+                        float inv = 1f / aSum;
+                        px[y * w + x] = new Color32(
+                            (byte)(Mathf.Clamp01(rSum * inv) * 255f),
+                            (byte)(Mathf.Clamp01(gSum * inv) * 255f),
+                            (byte)(Mathf.Clamp01(bSum * inv) * 255f),
+                            (byte)(a * 255f));
+                    }
+                    else
+                    {
+                        px[y * w + x] = new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+
+            tex.SetPixels32(px);
+            tex.Apply();
+            _cloudSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+            _cloudSprite.name = "SWG_CloudBadge";
+            return _cloudSprite;
+        }
+
+        void OnEnable()
+        {
+            RefreshBadges();
+        }
+
+        void RefreshBadges()
+        {
+            if (_progressLabels == null || GameManager.I == null) return;
+            for (int i = 0; i < 4; i++)
+            {
+                if (_progressLabels[i] == null) continue;
+                int done = GameManager.I.GetCompletedLevels(i);
+                _progressLabels[i].text = done + "/" + GameData.MaxLevels;
+            }
         }
 
         // =====================================

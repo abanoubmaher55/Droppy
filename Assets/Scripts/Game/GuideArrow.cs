@@ -24,7 +24,7 @@ namespace SaveWaterEG
             var go = new GameObject("GuideArrow");
             if (parent != null) go.transform.SetParent(parent, false);
             var g = go.AddComponent<GuideArrow>();
-            g._mat = Gfx.UnlitMat(new Color(1f, 0.84f, 0.08f));
+            g._mat = Gfx.UnlitMat(new Color(1f, 0.86f, 0.04f));
             g._arrow = g.BuildArrow();
             g._arrow.gameObject.SetActive(false);
             return g;
@@ -35,25 +35,20 @@ namespace SaveWaterEG
             var root = new GameObject("arrow").transform;
             root.SetParent(transform, false);
 
-            var shaft = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            shaft.name = "shaft";
-            shaft.transform.SetParent(root, false);
-            shaft.transform.localPosition = new Vector3(0f, 0f, -0.5f);
-            shaft.transform.localScale = new Vector3(1.0f, 0.10f, 2.6f);
-            shaft.GetComponent<Renderer>().sharedMaterial = _mat;
-            Gfx.StripCollider(shaft);
+            var mesh = Gfx.CreateArrowMesh(0.68f, 1.45f, 1.95f, 1.35f, 0.14f);
 
-            for (int s = -1; s <= 1; s += 2)
-            {
-                var head = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                head.name = "head";
-                head.transform.SetParent(root, false);
-                head.transform.localPosition = new Vector3(s * 0.62f, 0f, 0.85f);
-                head.transform.localRotation = Quaternion.Euler(0f, s * 45f, 0f);
-                head.transform.localScale = new Vector3(1.0f, 0.10f, 2.0f);
-                head.GetComponent<Renderer>().sharedMaterial = _mat;
-                Gfx.StripCollider(head);
-            }
+            var outline = new GameObject("outline", typeof(MeshFilter), typeof(MeshRenderer));
+            outline.transform.SetParent(root, false);
+            outline.transform.localPosition = new Vector3(0f, -0.02f, 0f);
+            outline.transform.localScale = new Vector3(1.12f, 0.7f, 1.08f);
+            outline.GetComponent<MeshFilter>().sharedMesh = mesh;
+            outline.GetComponent<MeshRenderer>().sharedMaterial = Gfx.UnlitMat(new Color(0.55f, 0.34f, 0.02f));
+
+            var body = new GameObject("body", typeof(MeshFilter), typeof(MeshRenderer));
+            body.transform.SetParent(root, false);
+            body.GetComponent<MeshFilter>().sharedMesh = mesh;
+            body.GetComponent<MeshRenderer>().sharedMaterial = _mat;
+
             return root;
         }
 
@@ -101,7 +96,7 @@ namespace SaveWaterEG
             if (_timer <= 0f) { _timer = 0.3f; Recompute(); }
 
             Vector3 pos = player.position + _dir * 3.6f;
-            pos.y = 0.16f;
+            pos.y = 0.24f;
             _arrow.position = pos;
 
             Quaternion want = Quaternion.LookRotation(_dir);

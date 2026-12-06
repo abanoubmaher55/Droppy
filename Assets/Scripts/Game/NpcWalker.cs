@@ -13,16 +13,20 @@ namespace SaveWaterEG
         float _pause;
         CharacterRig _rig;
         float _side;   // sidewalk offset (left/right of the walking direction)
+        float _groundY;
 
-        public static NpcWalker Spawn(RoadGraph graph, RoadNode start, System.Random rng)
+        public static NpcWalker Spawn(RoadGraph graph, RoadNode start, System.Random rng, float sidewalkOffset = 4.8f, float groundY = 0f)
         {
             var go = new GameObject("NPC");
-            go.transform.position = start.pos;
+            Vector3 startPos = start.pos;
+            startPos.y = groundY;
+            go.transform.position = startPos;
             var n = go.AddComponent<NpcWalker>();
             n._graph = graph;
             n._target = start;
             n._speed = 1.6f + (float)rng.NextDouble() * 1.2f;
-            n._side = (rng.NextDouble() < 0.5 ? -1f : 1f) * 4.8f;
+            n._side = (rng.NextDouble() < 0.5 ? -1f : 1f) * sidewalkOffset;
+            n._groundY = groundY;
             var tint = new Color(0.5f + (float)rng.NextDouble() * 0.4f,
                                  0.45f + (float)rng.NextDouble() * 0.4f,
                                  0.5f + (float)rng.NextDouble() * 0.4f);
@@ -56,7 +60,7 @@ namespace SaveWaterEG
             Vector3 toLane = laneGoal - transform.position; toLane.y = 0;
             Vector3 moveDir = toLane.sqrMagnitude > 0.01f ? toLane.normalized : dir;
             Vector3 p = transform.position + moveDir * _speed * Time.deltaTime;
-            p.y = 0;
+            p.y = _groundY;
             transform.position = p;
             if (moveDir.sqrMagnitude > 0.01f)
                 transform.rotation = Quaternion.Slerp(transform.rotation,

@@ -16,6 +16,8 @@ namespace SaveWaterEG
     public class RoadGraph
     {
         public readonly int size;
+        public readonly int sizeX;
+        public readonly int sizeZ;
         public readonly float pitch;
         public readonly List<RoadNode> nodes = new List<RoadNode>();
         RoadNode[,] _grid;
@@ -23,6 +25,8 @@ namespace SaveWaterEG
         public RoadGraph(int size, float pitch)
         {
             this.size = size;
+            this.sizeX = size;
+            this.sizeZ = size;
             this.pitch = pitch;
             _grid = new RoadNode[size, size];
             float half = (size - 1) * 0.5f * pitch;
@@ -33,11 +37,36 @@ namespace SaveWaterEG
                     _grid[x, z] = n;
                     nodes.Add(n);
                 }
-            for (int x = 0; x < size; x++)
-                for (int z = 0; z < size; z++)
+            LinkGrid();
+        }
+
+        public RoadGraph(float[] xs, float[] zs, float y = 0f)
+        {
+            sizeX = xs != null ? xs.Length : 0;
+            sizeZ = zs != null ? zs.Length : 0;
+            size = Mathf.Max(sizeX, sizeZ);
+            float px = sizeX > 1 ? Mathf.Abs(xs[sizeX - 1] - xs[0]) / (sizeX - 1) : 30f;
+            float pz = sizeZ > 1 ? Mathf.Abs(zs[sizeZ - 1] - zs[0]) / (sizeZ - 1) : 30f;
+            pitch = (px + pz) * 0.5f;
+
+            _grid = new RoadNode[sizeX, sizeZ];
+            for (int x = 0; x < sizeX; x++)
+                for (int z = 0; z < sizeZ; z++)
                 {
-                    if (x + 1 < size) { _grid[x, z].next.Add(_grid[x + 1, z]); _grid[x + 1, z].next.Add(_grid[x, z]); }
-                    if (z + 1 < size) { _grid[x, z].next.Add(_grid[x, z + 1]); _grid[x, z + 1].next.Add(_grid[x, z]); }
+                    var n = new RoadNode { gx = x, gz = z, pos = new Vector3(xs[x], y, zs[z]) };
+                    _grid[x, z] = n;
+                    nodes.Add(n);
+                }
+            LinkGrid();
+        }
+
+        void LinkGrid()
+        {
+            for (int x = 0; x < sizeX; x++)
+                for (int z = 0; z < sizeZ; z++)
+                {
+                    if (x + 1 < sizeX) { _grid[x, z].next.Add(_grid[x + 1, z]); _grid[x + 1, z].next.Add(_grid[x, z]); }
+                    if (z + 1 < sizeZ) { _grid[x, z].next.Add(_grid[x, z + 1]); _grid[x, z + 1].next.Add(_grid[x, z]); }
                 }
         }
 

@@ -11,6 +11,7 @@ namespace SaveWaterEG
         public float speed = 7f;
         public float turnSpeed = 12f;
         public float bound = 68f;
+        public Vector3 center = Vector3.zero;
 
         CharacterController _cc;
         CharacterRig _rig;
@@ -28,11 +29,27 @@ namespace SaveWaterEG
         {
             Vector2 input = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
             if (input.sqrMagnitude < 0.01f) input = JoystickUI.Direction;
-            Vector3 dir = new Vector3(input.x, 0, input.y);
+
+            Vector3 dir;
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                Vector3 fwd = cam.transform.forward;
+                fwd.y = 0f;
+                if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
+                fwd.Normalize();
+                Vector3 right = cam.transform.right;
+                right.y = 0f;
+                if (right.sqrMagnitude < 0.0001f) right = Vector3.right;
+                right.Normalize();
+                dir = right * input.x + fwd * input.y;
+            }
+            else
+            {
+                dir = new Vector3(input.x, 0, input.y);
+            }
             if (dir.sqrMagnitude > 1f) dir.Normalize();
 
-            // camera-relative would need the camera; the follow cam looks north-fixed,
-            // so screen up = world +Z. Keep it simple and predictable.
             if (dir.sqrMagnitude > 0.001f)
             {
                 var look = Quaternion.LookRotation(dir);
@@ -45,8 +62,8 @@ namespace SaveWaterEG
             if ((flags & CollisionFlags.Below) != 0) _vy = -0.5f;
 
             var p = transform.position;
-            p.x = Mathf.Clamp(p.x, -bound, bound);
-            p.z = Mathf.Clamp(p.z, -bound, bound);
+            p.x = Mathf.Clamp(p.x, center.x - bound, center.x + bound);
+            p.z = Mathf.Clamp(p.z, center.z - bound, center.z + bound);
             transform.position = p;
 
             float planar = new Vector2(vel.x, vel.z).magnitude;
