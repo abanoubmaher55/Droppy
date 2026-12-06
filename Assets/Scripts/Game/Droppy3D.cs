@@ -8,15 +8,21 @@ namespace SaveWaterEG
     public class Droppy3D : MonoBehaviour
     {
         public Transform target;
-        public Vector3 sideOffset = new Vector3(1.4f, 1.6f, 0.4f);
+        public Vector3 sideOffset = new Vector3(1.8f, 2.0f, 0.5f);
 
         Vector3 _vel;
         Transform _body;
         Transform _eyeL, _eyeR;
         float _nextBlink;
         float _blinkUntil;
+        float _alertUntil;
         float _t;
         bool _isFallback;
+
+        public void AlertWrongWay(float duration = 3.5f)
+        {
+            _alertUntil = Mathf.Max(_alertUntil, Time.time + duration);
+        }
 
         public static Droppy3D Create(Transform target)
         {
@@ -32,13 +38,13 @@ namespace SaveWaterEG
                 v.transform.localPosition = Vector3.zero;
                 foreach (var rb in v.GetComponentsInChildren<Rigidbody>()) Object.Destroy(rb);
                 foreach (var c in v.GetComponentsInChildren<Collider>()) Object.Destroy(c);
-                // normalize to ~1.1m
+                // normalize to ~1.55m so Droppy stays proportional beside 2.5m characters
                 var rends = v.GetComponentsInChildren<Renderer>();
                 if (rends.Length > 0)
                 {
                     Bounds b = rends[0].bounds;
                     foreach (var r in rends) b.Encapsulate(r.bounds);
-                    if (b.size.y > 0.01f) v.transform.localScale = v.transform.localScale * (1.1f / b.size.y);
+                    if (b.size.y > 0.01f) v.transform.localScale = v.transform.localScale * (1.55f / b.size.y);
                 }
                 d._body = v.transform;
             }
@@ -95,11 +101,14 @@ namespace SaveWaterEG
             _t = Time.time;
             if (target != null)
             {
-                var want = target.position + target.rotation * sideOffset
-                    + Vector3.up * (Mathf.Sin(_t * 2.2f) * 0.18f);
-                transform.position = Vector3.SmoothDamp(transform.position, want, ref _vel, 0.35f);
-                // face travel direction (or the player when idle)
-                var face = target.rotation * Vector3.forward;
+                bool alerting = _t < _alertUntil;
+                float bob = alerting ? Mathf.Abs(Mathf.Sin(_t * 8f)) * 0.45f : Mathf.Sin(_t * 2.2f) * 0.18f;
+                Vector3 offset = alerting ? new Vector3(sideOffset.x * 0.85f, sideOffset.y + 0.25f, sideOffset.z + 0.8f) : sideOffset;
+                var want = target.position + target.rotation * offset + Vector3.up * bob;
+                transform.position = Vector3.SmoothDamp(transform.position, want, ref _vel, alerting ? 0.2f : 0.35f);
+                // face travel direction (or turn toward camera/player briefly when alerting)
+                var face = alerting ? (Camera.main != null ? Camera.main.transform.position - transform.position : -target.forward) : (target.rotation * Vector3.forward);
+                face.y = 0f;
                 if (face.sqrMagnitude > 0.01f)
                     transform.rotation = Quaternion.Slerp(transform.rotation,
                         Quaternion.LookRotation(face), 6f * Time.deltaTime);
