@@ -14,6 +14,10 @@ namespace SaveWaterEG
         CharacterRig _rig;
         float _side;   // sidewalk offset (left/right of the walking direction)
         float _groundY;
+        static GameObject[] _npcPrefabs;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { _npcPrefabs = null; }
 
         public static NpcWalker Spawn(RoadGraph graph, RoadNode start, System.Random rng, float sidewalkOffset = 4.8f, float groundY = 0f)
         {
@@ -30,7 +34,17 @@ namespace SaveWaterEG
             var tint = new Color(0.5f + (float)rng.NextDouble() * 0.4f,
                                  0.45f + (float)rng.NextDouble() * 0.4f,
                                  0.5f + (float)rng.NextDouble() * 0.4f);
-            n._rig = CharacterRig.Create(go.transform, "npc", tint, true);
+            if (_npcPrefabs == null)
+                _npcPrefabs = Resources.LoadAll<GameObject>("Characters/NPCs");
+            if (_npcPrefabs != null && _npcPrefabs.Length > 0)
+            {
+                var chosen = _npcPrefabs[rng.Next(_npcPrefabs.Length)];
+                n._rig = CharacterRig.CreateFromPrefab(go.transform, chosen.name, chosen, tint, true);
+            }
+            else
+            {
+                n._rig = CharacterRig.Create(go.transform, "npc", tint, true);
+            }
             n.PickNext();
             return n;
         }
