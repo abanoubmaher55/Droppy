@@ -16,7 +16,7 @@ namespace SaveWaterEG.EditorTools
     [InitializeOnLoad]
     public static class CharacterSetupImporter
     {
-        const string SetupVersion = "v2";
+        const string SetupVersion = "v4";
         const string VersionFile = "Assets/Models/Characters/setup_version.txt";
 
         const string PlayableModelsDir = "Assets/Models/Characters/Playable";
@@ -216,11 +216,21 @@ namespace SaveWaterEG.EditorTools
 
                 // Extract per-character materials so each character keeps its own resolved textures and Standard shader
                 string matDir = $"{MaterialsRoot}/{e.charKey}";
-                if (force && AssetDatabase.IsValidFolder(matDir))
-                    AssetDatabase.DeleteAsset(matDir);
-
-                if (!AssetDatabase.IsValidFolder(matDir))
+                bool needExtractMats = force || !AssetDatabase.IsValidFolder(matDir) || Directory.GetFiles(matDir, "*.mat").Length == 0;
+                if (needExtractMats)
                 {
+                    if (AssetDatabase.IsValidFolder(matDir))
+                        AssetDatabase.DeleteAsset(matDir);
+
+                    // Clear any stale externalObjects remaps so ExtractMaterials never skips missing material slots
+                    var extMap = importer.GetExternalObjectMap();
+                    if (extMap != null && extMap.Count > 0)
+                    {
+                        foreach (var key in extMap.Keys.ToList())
+                            importer.RemoveRemap(key);
+                        importer.SaveAndReimport();
+                    }
+
                     EnsureFolder(MaterialsRoot, e.charKey);
                     ExtractMaterialsFromModel(e.fbxPath, matDir);
                 }
@@ -281,6 +291,7 @@ namespace SaveWaterEG.EditorTools
                 }
                 if (changed) EditorUtility.SetDirty(mat);
             }
+            AssetDatabase.SaveAssets();
         }
 
         static bool BuildCharacterPrefab(CharEntry e)

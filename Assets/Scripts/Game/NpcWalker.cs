@@ -28,7 +28,7 @@ namespace SaveWaterEG
             var n = go.AddComponent<NpcWalker>();
             n._graph = graph;
             n._target = start;
-            n._speed = 1.6f + (float)rng.NextDouble() * 1.2f;
+            n._speed = 2.2f + (float)rng.NextDouble() * 1.2f;
             n._side = (rng.NextDouble() < 0.5 ? -1f : 1f) * sidewalkOffset;
             n._groundY = groundY;
             var tint = new Color(0.5f + (float)rng.NextDouble() * 0.4f,

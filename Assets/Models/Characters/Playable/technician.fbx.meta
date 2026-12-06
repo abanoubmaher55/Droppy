@@ -7,13 +7,33 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Briefcase hardware
-    second: {fileID: 2100000, guid: b79663adb5eb5ab44a5bc80805a1f166, type: 2}
+      name: Buckle
+    second: {fileID: 2100000, guid: 053b9518632775d40924162d9077a96e, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Briefcase leather
-    second: {fileID: 2100000, guid: 8d936494c22efe74ab8ebf9e84fb47b5, type: 2}
+      name: Cap
+    second: {fileID: 2100000, guid: 26de590a52028fd439f146c4305011c0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cap underbrim
+    second: {fileID: 2100000, guid: 7d27b38c573cf21489afa61f5fa68462, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cap.001
+    second: {fileID: 2100000, guid: 019ae4cebfd406e428d5e6d45706abce, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cap.002
+    second: {fileID: 2100000, guid: 18de6449221feb74d87674523c2dcc5c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cap.003
+    second: {fileID: 2100000, guid: 0898a742441af1f4bb8dfff4432cc70b, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -32,38 +52,13 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Gold
-    second: {fileID: 2100000, guid: 4b4daea912389ea4a8fcce1cc94763da, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Gold watch
-    second: {fileID: 2100000, guid: 772a1299308d2bd42b88177d63fc7133, type: 2}
+      name: Gloves
+    second: {fileID: 2100000, guid: 57d3af0c1307fb04d92ae2c7caa118b7, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Hair
     second: {fileID: 2100000, guid: 27373ae6928dc1c4b8089589fbfe3491, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Heel soles
-    second: {fileID: 2100000, guid: c0f460168517fbf43a0c102a30f39c55, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Heels
-    second: {fileID: 2100000, guid: c468b35fe29b16947b316a32a3830ea3, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Heels.001
-    second: {fileID: 2100000, guid: edcfd8fb3abd14246abf642c6b53c932, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Heels.002
-    second: {fileID: 2100000, guid: b52c838ca20f1ae49a5522be2e65fb69, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -77,6 +72,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Pouches
+    second: {fileID: 2100000, guid: 4b2f70ba6a3e8d741a01d03473deaf77, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Skin
     second: {fileID: 2100000, guid: 722034fbd38478e479610c3ad30dc81b, type: 2}
   - first:
@@ -84,6 +84,31 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Skin details
     second: {fileID: 2100000, guid: cbfbd2ecdc79b164bb0772ededf2c318, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Sneaker laces
+    second: {fileID: 2100000, guid: 5fc196c016bc10b4191ae234f0e2bb10, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Sneaker leather
+    second: {fileID: 2100000, guid: 5c57751f509ccb042ad98b4e92b96afc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Sneaker leather.001
+    second: {fileID: 2100000, guid: 9832d80a2f9732b4daad0a746d1c2bdd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Sneaker midsole
+    second: {fileID: 2100000, guid: 7123b57baea40d749928de6dccd7ed78, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Sneaker outsole
+    second: {fileID: 2100000, guid: f08c5fb29c82bb34782546037e24356c, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -97,8 +122,8 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Watch face
-    second: {fileID: 2100000, guid: 7dd60f6f80a58364eafd5dd1c253b608, type: 2}
+      name: Utility belt
+    second: {fileID: 2100000, guid: 8c45a54643d4b4041a0f731320b30466, type: 2}
   materials:
     materialImportMode: 1
     materialName: 1

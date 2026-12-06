@@ -14,7 +14,7 @@ namespace SaveWaterEG
     // projects where the Animation module is not enabled in the manifest.
     public class CharacterRig : MonoBehaviour
     {
-        public const float TargetHeight = 1.7f;
+        public const float TargetHeight = 2.5f;
 
         Component _anim;                 // UnityEngine.Animator via reflection (may be null)
         bool _hasSpeed;
