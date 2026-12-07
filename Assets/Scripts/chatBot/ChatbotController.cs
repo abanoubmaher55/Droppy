@@ -80,6 +80,20 @@ namespace SaveWaterEG
             _scroll.inertia = true;
             _scroll.decelerationRate = 0.3f;      // higher = longer glide after a flick (default 0.135)
 
+            // The mascot's left fist is painted into the panel picture, and the message list is built after the
+            // panel, so the part of the fist that hangs over the message area was covered by the first message
+            // (and by the bot avatar). Draw that piece again here, after the list, so the hand stays in front of
+            // the messages. The sprite is cut from chat_panel.png, so its pixels match the panel exactly and
+            // nothing else moves: the rect is the same 1280x699 reference space as the panel.
+            var handSp = Resources.Load<Sprite>(P + "droppy_hand_overlay");
+            if (handSp != null)
+            {
+                var handRt = Ref(root, "DroppyHand", 66f, 134f, 152f, 191f);
+                var handImg = handRt.gameObject.AddComponent<Image>();
+                handImg.sprite = handSp;
+                handImg.raycastTarget = false;
+            }
+
             // input row (send button on the left, white input box on the right, like the mockup)
             var inputRt = Ref(root, "Input", 360f, 572f, 1175f, 646f);
             var inImg = inputRt.gameObject.AddComponent<Image>();
@@ -168,6 +182,9 @@ namespace SaveWaterEG
 
         string Answer(string q)
         {
+            // الفريق اللي عمل اللعبة - قبل فحص طريقة اللعب
+            if (q.Contains("الفريق")) return "اللعبة من صنع فريق من 6: يوسف سيد حميد العبد، ابانوب ماهر عوض عبدالملك، ابانوب اسامة فرج، احمد جمال محمود، محمود عبدالمقصود، اسراء عمر محمد. شكراً إنك بتلعب! 💧";
+
             // how to play (always available, even without data)
             if (q.Contains("اللعبة") || q.Contains("ألعب") || q.Contains("العب") || q.Contains("طريقة"))
                 return "طريقة اللعب سهلة! اختار شخصيتك من تاب الشخصيات واضغط العب. هتنزل في مدينة فيها عطل بيهدر المياه. عداد الهدر بيزيد مع الوقت، ولو وصل 25 لتر بتخسر. اتبع الأسهم على الأرض للنقطة الحمراء على الخريطة المصغرة، ووصل للعطل بسرعة. هناك هيظهرلك 3 اختيارات، اختار الإصلاح الصح. كل ما تصلح أسرع تاخد نجوم أكتر! ⭐";

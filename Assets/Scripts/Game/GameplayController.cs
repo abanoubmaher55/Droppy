@@ -60,6 +60,7 @@ namespace SaveWaterEG
         RectTransform _interactBtn;
         RectTransform _adviceCloud;
         RectTransform _praiseCloud;
+        RectTransform _tipCloud;   // water-saving tip above the sprayer NPC
         float _adviceTimer;
         float _praiseDelay;
         float _praiseTimer;
@@ -302,6 +303,11 @@ namespace SaveWaterEG
             _praiseCloud = MakeSpeechCloud(canvas.transform, "PraiseCloud",
                 "عاش! وفرت 3 لترات\nومعدل الهدر قل 30%!",
                 new Color(0.06f, 0.56f, 0.24f), new Color(0.95f, 1f, 0.96f), out _);
+
+            // Water-saving tip cloud above the sprayer NPC, shown when the player gets close
+            if (_sprayer != null)
+                _tipCloud = MakeTipCloud(canvas.transform,
+                    "نصيحة: الخرطوم بيهدر مياه كتير!\nاقرب منها واضغط تفاعل");
 
             // joystick (bottom-left)
             JoystickUI.Create(canvas.transform);
@@ -920,6 +926,12 @@ namespace SaveWaterEG
                     bool near = _interactBtn.gameObject.activeSelf ? dist <= 6.2f : dist <= 5.5f;
                     if (_interactBtn.gameObject.activeSelf != near)
                         _interactBtn.gameObject.SetActive(near);
+                    // tip cloud: shows as soon as the player gets close, before the interact button range
+                    bool nearTip = dist <= 9f;
+                    if (_tipCloud != null && _tipCloud.gameObject.activeSelf != nearTip)
+                        _tipCloud.gameObject.SetActive(nearTip);
+                    if (nearTip) TrackCloud(_tipCloud, _sprayer.transform, 2.35f, 0.5f, 0.62f);
+
                     if (near && Input.GetKeyDown(KeyCode.E))
                         OnInteractSprayer();
                 }
@@ -1136,6 +1148,7 @@ namespace SaveWaterEG
             if (!running || over || _sprayer == null || _sprayer.interacted) return;
             _sprayer.Interact(_player != null ? _player.position : _sprayer.transform.position);
             if (_interactBtn != null) _interactBtn.gameObject.SetActive(false);
+            if (_tipCloud != null) _tipCloud.gameObject.SetActive(false);
 
             // Reduce current waste by 3L and cut ongoing waste rate by 30%
             waste = Mathf.Max(0f, waste - 3f);
@@ -1174,6 +1187,36 @@ namespace SaveWaterEG
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = 14;
             label.resizeTextMaxSize = 24;
+            label.raycastTarget = false;
+
+            rt.gameObject.SetActive(false);
+            return rt;
+        }
+
+        // Tip cloud for the sprayer NPC. Same cloud shape as the others (the sprite is
+        // cached at 400x210, so this keeps that aspect) but a little bigger and with a
+        // tighter text box, so the tip stays inside the cloud instead of spilling out.
+        RectTransform MakeTipCloud(Transform parent, string msg)
+        {
+            var rt = UIFactory.Sub(parent, "TipCloud",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.sizeDelta = new Vector2(420f, 220f);
+            var bg = rt.gameObject.AddComponent<Image>();
+            bg.sprite = SpeechCloudSprite();
+            bg.type = Image.Type.Simple;
+            bg.preserveAspect = false;
+            bg.color = new Color(1f, 0.97f, 0.86f);
+            bg.raycastTarget = false;
+
+            var msgRt = UIFactory.Place(rt, "msg", 0.12f, 0.24f, 0.88f, 0.80f);
+            var label = UIFactory.Label(msgRt, "t", msg, 26, new Color(0.35f, 0.20f, 0.02f), TextAnchor.MiddleCenter);
+            label.fontStyle = FontStyle.Bold;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 16;
+            label.resizeTextMaxSize = 26;
+            label.lineSpacing = 1.15f;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
             label.raycastTarget = false;
 
             rt.gameObject.SetActive(false);
