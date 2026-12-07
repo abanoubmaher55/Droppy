@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace SaveWaterEG
@@ -97,9 +98,13 @@ namespace SaveWaterEG
             if (hasSkybox) cam.clearFlags = CameraClearFlags.Skybox;
             cam.orthographic = false;
             cam.fieldOfView = 55f;
-            cam.transform.position = _city.spawn + new Vector3(0, 12f, -9.5f);
+            cam.transform.position = _city.spawn + new Vector3(0, 3.6f, -5.8f);
             var fc = cam.gameObject.AddComponent<FollowCamera>();
             fc.canOrbit = false;
+            fc.followTargetYaw = true;
+            fc.pitch = 14f;
+            fc.distance = 6.0f;
+            fc.focusHeight = 2.0f;
             // target wired after the player exists (BuildPlayer)
             _followCam = fc;
             _mainCam = cam;
@@ -133,7 +138,11 @@ namespace SaveWaterEG
             _pc = pc;
             _pc.enabled = false; // walks once the intro's start button is pressed
             _player = go.transform;
-            if (_followCam != null) _followCam.target = _player;
+            if (_followCam != null)
+            {
+                _followCam.target = _player;
+                _followCam.SnapToTarget();
+            }
 
             _droppy = Droppy3D.Create(_player);
             _droppy.transform.position = _player.position + new Vector3(1.4f, 4f, 0.4f);
@@ -198,9 +207,32 @@ namespace SaveWaterEG
             _titleText.fontStyle = FontStyle.Bold;
             _titleText.raycastTarget = false;
 
-            // menu button
-            var menuRt = UIFactory.Place(canvas.transform, "MenuBtn", 0.02f, 0.8f, 0.1f, 0.89f);
-            UIFactory.MakeButton(menuRt, "b", "🏠", 26, new Color(0.1f, 0.55f, 0.95f), Color.white, () => GameManager.I.GoToMenu());
+            // back button (top left)
+            var menuRt = UIFactory.Place(canvas.transform, "MenuBtn", 0.02f, 0.785f, 0.02f, 0.890f);
+            menuRt.pivot = new Vector2(0f, 0.5f);
+            var backTex = Resources.Load<Texture2D>("Art/Levels_tab/buttons/btn_back")
+                ?? Resources.Load<Texture2D>("Art/characters_tab/btn_back")
+                ?? Resources.Load<Texture2D>("Art/informations_tab/buttons/btn_back");
+            if (backTex != null)
+            {
+                var backFit = menuRt.gameObject.AddComponent<AspectRatioFitter>();
+                backFit.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+                backFit.aspectRatio = (float)backTex.width / Mathf.Max(1, backTex.height);
+                var backRaw = menuRt.gameObject.AddComponent<RawImage>();
+                backRaw.texture = backTex;
+                backRaw.color = Color.white;
+                backRaw.raycastTarget = true;
+                var backBtn = menuRt.gameObject.AddComponent<Button>();
+                backBtn.targetGraphic = backRaw;
+                backBtn.transition = Selectable.Transition.None;
+                backBtn.onClick.AddListener(() => GameManager.I.GoToMenu());
+                menuRt.gameObject.AddComponent<MenuButtonFX>().phase = 0.5f;
+            }
+            else
+            {
+                menuRt.anchorMax = new Vector2(0.10f, 0.89f);
+                UIFactory.MakeButton(menuRt, "b", "رجوع", 22, new Color(0.1f, 0.55f, 0.95f), Color.white, () => GameManager.I.GoToMenu());
+            }
 
             // minimap (top right): live render of the city, player + fault as dots
             var mini = UIFactory.Place(canvas.transform, "Minimap", 0.78f, 0.74f, 0.985f, 0.99f);
@@ -218,53 +250,24 @@ namespace SaveWaterEG
             _minimap.target = _player;
             _minimap.SetFault(_faultPos);
 
-            // Droppy wrong-way speech bubble (top-center, hidden)
-            var warnRt = UIFactory.Place(canvas.transform, "Warn", 0.16f, 0.70f, 0.84f, 0.85f);
+            // Droppy wrong-way speech cloud (tracks above Droppy3D in screen space, hidden)
+            var warnRt = UIFactory.Sub(canvas.transform, "WarnCloud",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            warnRt.pivot = new Vector2(0.5f, 0f);
+            warnRt.sizeDelta = new Vector2(360f, 175f);
             var warnBg = warnRt.gameObject.AddComponent<Image>();
-            warnBg.sprite = UIFactory.RoundedSprite(32);
-            warnBg.type = Image.Type.Sliced;
-            warnBg.color = new Color(1f, 0.98f, 0.93f, 0.96f);
+            warnBg.sprite = SpeechCloudSprite();
+            warnBg.type = Image.Type.Simple;
+            warnBg.preserveAspect = false;
+            warnBg.color = Color.white;
             warnBg.raycastTarget = false;
 
-            var warnBorderRt = UIFactory.Place(warnRt, "border", 0f, 0f, 1f, 1f);
-            var warnBorder = warnBorderRt.gameObject.AddComponent<Image>();
-            warnBorder.sprite = UIFactory.RoundedBorderSprite(32, 4);
-            warnBorder.type = Image.Type.Sliced;
-            warnBorder.color = new Color(0.13f, 0.55f, 0.95f, 1f);
-            warnBorder.raycastTarget = false;
-
-            // Droppy portrait on the right side of the speech bubble
-            var droppyTex = Resources.Load<Texture2D>("Art/main_menu/droppy") ?? Resources.Load<Texture2D>("Art/Levels_tab/droppy");
-            var avatarRt = UIFactory.Place(warnRt, "droppyIcon", 0.82f, 0.08f, 0.97f, 0.92f);
-            if (droppyTex != null)
-            {
-                var rawAvatar = avatarRt.gameObject.AddComponent<RawImage>();
-                rawAvatar.texture = droppyTex;
-                rawAvatar.raycastTarget = false;
-                var arf = avatarRt.gameObject.AddComponent<AspectRatioFitter>();
-                arf.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-                arf.aspectRatio = (float)droppyTex.width / Mathf.Max(1, droppyTex.height);
-            }
-            else
-            {
-                var dropImg = avatarRt.gameObject.AddComponent<Image>();
-                dropImg.sprite = UIFactory.DropSprite(128);
-                dropImg.preserveAspect = true;
-                dropImg.color = new Color(0.13f, 0.55f, 0.95f);
-                dropImg.raycastTarget = false;
-            }
-
-            var speakerRt = UIFactory.Place(warnRt, "speaker", 0.04f, 0.62f, 0.80f, 0.92f);
-            var speakerLbl = UIFactory.Label(speakerRt, "s", "دروبي بتقولك:", 22, new Color(0.08f, 0.45f, 0.85f), TextAnchor.MiddleRight);
-            speakerLbl.fontStyle = FontStyle.Bold;
-            speakerLbl.raycastTarget = false;
-
-            var msgRt = UIFactory.Place(warnRt, "msg", 0.04f, 0.08f, 0.80f, 0.64f);
-            _wrongWayText = UIFactory.Label(msgRt, "t", "أنت ماشي عكس الاتجاه! امشي ورا الأسهم", 28, new Color(0.82f, 0.18f, 0.10f), TextAnchor.MiddleRight);
+            var msgRt = UIFactory.Place(warnRt, "msg", 0.14f, 0.24f, 0.86f, 0.78f);
+            _wrongWayText = UIFactory.Label(msgRt, "t", "أنت ماشي عكس الاتجاه!\nامشي ورا الأسهم", 22, new Color(0.82f, 0.14f, 0.08f), TextAnchor.MiddleCenter);
             _wrongWayText.fontStyle = FontStyle.Bold;
             _wrongWayText.resizeTextForBestFit = true;
-            _wrongWayText.resizeTextMinSize = 18;
-            _wrongWayText.resizeTextMaxSize = 28;
+            _wrongWayText.resizeTextMinSize = 14;
+            _wrongWayText.resizeTextMaxSize = 24;
             _wrongWayText.raycastTarget = false;
 
             warnRt.gameObject.SetActive(false);
@@ -272,6 +275,9 @@ namespace SaveWaterEG
 
             // joystick (bottom-left)
             JoystickUI.Create(canvas.transform);
+
+            // speed hold button (bottom-right)
+            SpeedHoldButton.Create(canvas.transform);
 
             var ov = UIFactory.Root(canvas.transform, "Overlay");
             _overlay = ov;
@@ -406,7 +412,6 @@ namespace SaveWaterEG
             {
                 _overlay.gameObject.SetActive(false);
                 if (_pc != null) _pc.enabled = true;
-                if (_followCam != null) _followCam.canOrbit = true;
                 running = true;
             }, 0.050f, 0.291f, 32);
             UISoundManager.HookAllStatic();
@@ -415,6 +420,8 @@ namespace SaveWaterEG
         void ShowChoices()
         {
             running = false; // freeze waste while deciding (kid-friendly)
+            _wrongWayTimer = 0f;
+            if (_warnPanel != null) _warnPanel.gameObject.SetActive(false);
             if (_pc != null) _pc.enabled = false;
             if (_followCam != null) _followCam.canOrbit = false;
             _overlay.gameObject.SetActive(true);
@@ -801,6 +808,8 @@ namespace SaveWaterEG
         {
             over = true;
             running = false;
+            _wrongWayTimer = 0f;
+            if (_warnPanel != null) _warnPanel.gameObject.SetActive(false);
             if (_pc != null) _pc.enabled = false;
             if (_followCam != null) _followCam.canOrbit = false;
             if (_trail != null) _trail.ClearTrail();
@@ -857,11 +866,18 @@ namespace SaveWaterEG
             if (_titleText != null)
                 ArabicText.Set(_titleText, _level.title + "  |  " + GameManager.CharacterNames[Mathf.Max(0, GameManager.I.selectedCharacter)]);
 
-            // wrong-way message visibility
+            // wrong-way message visibility & cloud tracking above Droppy3D
             if (_wrongWayTimer > 0f)
             {
                 _wrongWayTimer -= Time.deltaTime;
-                if (_wrongWayTimer <= 0f && _warnPanel != null) _warnPanel.gameObject.SetActive(false);
+                if (_wrongWayTimer <= 0f)
+                {
+                    if (_warnPanel != null) _warnPanel.gameObject.SetActive(false);
+                }
+                else
+                {
+                    UpdateWarnCloudPos();
+                }
             }
         }
 
@@ -937,7 +953,11 @@ namespace SaveWaterEG
                 _badDirectionTime = 0f;
                 _wrongWayTimer = 3.0f;
                 _wrongWayCooldown = 12.0f;
-                if (_warnPanel != null) _warnPanel.gameObject.SetActive(true);
+                if (_warnPanel != null)
+                {
+                    _warnPanel.gameObject.SetActive(true);
+                    UpdateWarnCloudPos();
+                }
                 if (_droppy != null) _droppy.AlertWrongWay(3.0f);
             }
         }
@@ -998,5 +1018,237 @@ namespace SaveWaterEG
 
             return Mathf.Lerp(hopA * pitch, hopB * pitch, bestT);
         }
+
+        void UpdateWarnCloudPos()
+        {
+            if (_warnPanel == null) return;
+            float nx = 0.58f;
+            float ny = 0.56f;
+            if (_droppy != null && _mainCam != null && Screen.width > 1 && Screen.height > 1)
+            {
+                Vector3 headWorld = _droppy.transform.position + Vector3.up * 1.15f;
+                Vector3 sp = _mainCam.WorldToScreenPoint(headWorld);
+                if (sp.z > 0.1f)
+                {
+                    nx = Mathf.Clamp(sp.x / Screen.width, 0.14f, 0.86f);
+                    ny = Mathf.Clamp(sp.y / Screen.height, 0.18f, 0.72f);
+                }
+            }
+            var anc = new Vector2(nx, ny);
+            _warnPanel.anchorMin = anc;
+            _warnPanel.anchorMax = anc;
+            _warnPanel.anchoredPosition = Vector2.zero;
+        }
+
+        static Sprite _speechCloudSprite;
+        static float SpeechCloudSignedDist(float x, float y)
+        {
+            const float ax = 1.65f;
+            float d = Mathf.Sqrt((x - 0.22f) * (x - 0.22f) * ax * ax + (y - 0.55f) * (y - 0.55f)) - 0.18f;
+            d = Mathf.Min(d, Mathf.Sqrt((x - 0.38f) * (x - 0.38f) * ax * ax + (y - 0.67f) * (y - 0.67f)) - 0.22f);
+            d = Mathf.Min(d, Mathf.Sqrt((x - 0.62f) * (x - 0.62f) * ax * ax + (y - 0.67f) * (y - 0.67f)) - 0.22f);
+            d = Mathf.Min(d, Mathf.Sqrt((x - 0.78f) * (x - 0.78f) * ax * ax + (y - 0.55f) * (y - 0.55f)) - 0.18f);
+            float bx = Mathf.Clamp(x, 0.22f, 0.78f);
+            d = Mathf.Min(d, Mathf.Sqrt((x - bx) * (x - bx) * ax * ax + (y - 0.43f) * (y - 0.43f)) - 0.17f);
+            // small thought puffs pointing down toward Droppy
+            d = Mathf.Min(d, Mathf.Sqrt((x - 0.50f) * (x - 0.50f) * ax * ax + (y - 0.20f) * (y - 0.20f)) - 0.062f);
+            d = Mathf.Min(d, Mathf.Sqrt((x - 0.50f) * (x - 0.50f) * ax * ax + (y - 0.08f) * (y - 0.08f)) - 0.036f);
+            return d;
+        }
+
+        static Sprite SpeechCloudSprite(int w = 400, int h = 210)
+        {
+            if (_speechCloudSprite != null) return _speechCloudSprite;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color32[w * h];
+
+            Color fillTop = Color.white;
+            Color fillBot = new Color(0.90f, 0.96f, 1f, 1f);
+            Color rimCol = new Color(0.14f, 0.54f, 0.92f, 1f);
+            Color shadowCol = new Color(0.05f, 0.20f, 0.42f, 0.24f);
+            const float border = 0.018f;
+            const float aa = 0.007f;
+
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float rSum = 0f, gSum = 0f, bSum = 0f, aSum = 0f;
+                    for (int sy = 0; sy < 3; sy++)
+                    {
+                        for (int sx = 0; sx < 3; sx++)
+                        {
+                            float fx = (x + (sx + 0.5f) / 3f) / w;
+                            float fy = (y + (sy + 0.5f) / 3f) / h;
+                            float d = SpeechCloudSignedDist(fx, fy);
+                            float dSh = SpeechCloudSignedDist(fx, fy + 0.025f);
+
+                            Color sample = new Color(0, 0, 0, 0);
+                            if (d <= 0f)
+                            {
+                                float t = Mathf.Clamp01((fy - 0.24f) / 0.65f);
+                                sample = Color.Lerp(fillBot, fillTop, t);
+                            }
+                            else if (d <= border)
+                            {
+                                float t = Mathf.Clamp01((d - (border - aa)) / aa);
+                                sample = rimCol;
+                                sample.a = 1f - t;
+                            }
+                            else if (dSh <= border)
+                            {
+                                float t = Mathf.Clamp01((dSh - (border - aa)) / aa);
+                                sample = shadowCol;
+                                sample.a *= (1f - t);
+                            }
+
+                            rSum += sample.r * sample.a;
+                            gSum += sample.g * sample.a;
+                            bSum += sample.b * sample.a;
+                            aSum += sample.a;
+                        }
+                    }
+
+                    float a = Mathf.Clamp01(aSum / 9f);
+                    if (a > 0.001f)
+                    {
+                        float inv = 1f / aSum;
+                        px[y * w + x] = new Color32(
+                            (byte)(Mathf.Clamp01(rSum * inv) * 255f),
+                            (byte)(Mathf.Clamp01(gSum * inv) * 255f),
+                            (byte)(Mathf.Clamp01(bSum * inv) * 255f),
+                            (byte)(a * 255f));
+                    }
+                    else
+                    {
+                        px[y * w + x] = new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+
+            tex.SetPixels32(px);
+            tex.Apply();
+            _speechCloudSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+            _speechCloudSprite.name = "SWG_SpeechCloud";
+            return _speechCloudSprite;
+        }
+    }
+
+    // Hold-to-sprint circular button (bottom-right) for touch and mouse.
+    public class SpeedHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+    {
+        static readonly Color IdleCol = new Color(0.10f, 0.55f, 0.95f, 0.90f);
+        static readonly Color HeldCol = new Color(1.00f, 0.58f, 0.08f, 0.96f);
+
+        Image _face;
+        RectTransform _rt;
+
+        public static SpeedHoldButton Create(Transform canvasRoot)
+        {
+            var slotRt = UIFactory.Place(canvasRoot, "SpeedSlot", 0.82f, 0.05f, 0.965f, 0.27f);
+            var btnRt = UIFactory.Root(slotRt, "SpeedBtn");
+            var fitter = btnRt.gameObject.AddComponent<AspectRatioFitter>();
+            fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fitter.aspectRatio = 1f;
+
+            var face = UIFactory.Img(btnRt, "face", UIFactory.RoundedSprite(64, 128), IdleCol, false);
+            face.type = Image.Type.Simple;
+            face.raycastTarget = true;
+
+            var ring = UIFactory.Img(btnRt, "ring", UIFactory.RoundedBorderSprite(64, 5, 128),
+                new Color(1f, 1f, 1f, 0.85f), false);
+            ring.type = Image.Type.Simple;
+            ring.raycastTarget = false;
+
+            var boltRt = UIFactory.Place(btnRt, "bolt", 0.28f, 0.42f, 0.72f, 0.84f);
+            var bolt = boltRt.gameObject.AddComponent<Image>();
+            bolt.sprite = BoltSprite();
+            bolt.preserveAspect = true;
+            bolt.color = Color.white;
+            bolt.raycastTarget = false;
+
+            var lblRt = UIFactory.Place(btnRt, "lbl", 0.12f, 0.12f, 0.88f, 0.44f);
+            var lbl = UIFactory.Label(lblRt, "t", "سرعة", 28, Color.white, TextAnchor.MiddleCenter);
+            lbl.fontStyle = FontStyle.Bold;
+            lbl.resizeTextForBestFit = true;
+            lbl.resizeTextMinSize = 14;
+            lbl.resizeTextMaxSize = 28;
+            lbl.raycastTarget = false;
+
+            var sb = btnRt.gameObject.AddComponent<SpeedHoldButton>();
+            sb._face = face;
+            sb._rt = btnRt;
+            PlayerController3D.SpeedButtonHeld = false;
+            return sb;
+        }
+
+        static Sprite _boltSprite;
+        static Sprite BoltSprite(int size = 96)
+        {
+            if (_boltSprite != null) return _boltSprite;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color32[size * size];
+
+            Vector2[] poly =
+            {
+                new Vector2(0.56f, 0.92f),
+                new Vector2(0.24f, 0.47f),
+                new Vector2(0.49f, 0.47f),
+                new Vector2(0.38f, 0.08f),
+                new Vector2(0.76f, 0.54f),
+                new Vector2(0.51f, 0.54f),
+            };
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float a = 0f;
+                    for (int sy = 0; sy < 3; sy++)
+                    {
+                        for (int sx = 0; sx < 3; sx++)
+                        {
+                            float fx = (x + (sx + 0.5f) / 3f) / size;
+                            float fy = (y + (sy + 0.5f) / 3f) / size;
+                            if (PointInPoly(fx, fy, poly)) a += 1f / 9f;
+                        }
+                    }
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            _boltSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _boltSprite.name = "SWG_SpeedBolt";
+            return _boltSprite;
+        }
+
+        static bool PointInPoly(float x, float y, Vector2[] p)
+        {
+            bool inside = false;
+            for (int i = 0, j = p.Length - 1; i < p.Length; j = i++)
+            {
+                if (((p[i].y > y) != (p[j].y > y)) &&
+                    (x < (p[j].x - p[i].x) * (y - p[i].y) / (p[j].y - p[i].y + 1e-6f) + p[i].x))
+                    inside = !inside;
+            }
+            return inside;
+        }
+
+        void SetHeld(bool held)
+        {
+            PlayerController3D.SpeedButtonHeld = held;
+            if (_face != null) _face.color = held ? HeldCol : IdleCol;
+            if (_rt != null) _rt.localScale = held ? Vector3.one * 0.92f : Vector3.one;
+        }
+
+        public void OnPointerDown(PointerEventData e) { SetHeld(true); }
+        public void OnPointerUp(PointerEventData e) { SetHeld(false); }
+        void OnDisable() { SetHeld(false); }
+        void OnApplicationFocus(bool hasFocus) { if (!hasFocus) SetHeld(false); }
     }
 }

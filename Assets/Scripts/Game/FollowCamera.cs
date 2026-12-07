@@ -12,14 +12,17 @@ namespace SaveWaterEG
         public Vector3 offset = new Vector3(0, 12f, -9.5f);
         public float smooth = 10f;
 
-        [Header("3D Orbit")]
-        public bool canOrbit = true;
+        [Header("3D Orbit / Behind Player")]
+        public bool canOrbit = false;
+        public bool followTargetYaw = true;
         public float yaw = 0f;
-        public float pitch = 52f;
-        public float distance = 15.3f;
-        public float minPitch = 15f;
+        public float pitch = 14f;
+        public float distance = 6.0f;
+        public float focusHeight = 2.0f;
+        public float yawSmooth = 8f;
+        public float minPitch = 10f;
         public float maxPitch = 80f;
-        public float minDistance = 10f;
+        public float minDistance = 3.5f;
         public float maxDistance = 45f;
         public float mouseSensitivity = 0.28f;
         public float touchSensitivity = 0.22f;
@@ -111,13 +114,36 @@ namespace SaveWaterEG
             }
         }
 
+        public void SnapToTarget()
+        {
+            if (target == null) return;
+            if (followTargetYaw) yaw = target.eulerAngles.y;
+            Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
+            Vector3 focus = target.position + Vector3.up * focusHeight;
+            transform.position = focus - (rot * Vector3.forward) * distance;
+            transform.rotation = rot;
+        }
+
         void LateUpdate()
         {
             if (target == null) return;
+            if (followTargetYaw)
+            {
+                float targetYaw = target.eulerAngles.y;
+                yaw = Mathf.LerpAngle(yaw, targetYaw, 1f - Mathf.Exp(-yawSmooth * Time.deltaTime));
+            }
             Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
-            Vector3 focus = target.position + Vector3.up * 1.4f;
-            Vector3 want = focus - (rot * Vector3.forward) * distance;
-            transform.position = Vector3.Lerp(transform.position, want, smooth * Time.deltaTime);
+            Vector3 focus = target.position + Vector3.up * focusHeight;
+            Vector3 backDir = -(rot * Vector3.forward);
+            float dist = distance;
+            RaycastHit hit;
+            if (Physics.SphereCast(focus, 0.28f, backDir, out hit, distance, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.transform != target && !hit.transform.IsChildOf(target))
+                    dist = Mathf.Max(1.6f, hit.distance - 0.2f);
+            }
+            Vector3 want = focus + backDir * dist;
+            transform.position = Vector3.Lerp(transform.position, want, 1f - Mathf.Exp(-smooth * Time.deltaTime));
             transform.rotation = rot;
         }
     }
