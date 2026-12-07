@@ -8,10 +8,14 @@ namespace SaveWaterEG
     [RequireComponent(typeof(CharacterController))]
     public class PlayerController3D : MonoBehaviour
     {
+        public static bool SpeedButtonHeld { get; set; }
+
         public float speed = 5.5f;
         public float runMultiplier = 1.85f;
         public KeyCode runKey = KeyCode.Space;
         public float turnSpeed = 12f;
+        public bool steerWithCameraBehind = true;
+        public float steerSpeed = 135f;
         public float bound = 68f;
         public Vector3 center = Vector3.zero;
 
@@ -25,6 +29,11 @@ namespace SaveWaterEG
             _rig = GetComponentInChildren<CharacterRig>();
         }
 
+        void OnDisable()
+        {
+            SpeedButtonHeld = false;
+        }
+
         public void SetRig(CharacterRig rig) { _rig = rig; }
 
         void Update()
@@ -33,32 +42,53 @@ namespace SaveWaterEG
             if (input.sqrMagnitude < 0.01f) input = JoystickUI.Direction;
 
             Vector3 dir;
-            Camera cam = Camera.main;
-            if (cam != null)
+            bool isRunning;
+
+            if (steerWithCameraBehind)
             {
-                Vector3 fwd = cam.transform.forward;
-                fwd.y = 0f;
-                if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
-                fwd.Normalize();
-                Vector3 right = cam.transform.right;
-                right.y = 0f;
-                if (right.sqrMagnitude < 0.0001f) right = Vector3.right;
-                right.Normalize();
-                dir = right * input.x + fwd * input.y;
+                float turn = Mathf.Clamp(input.x, -1f, 1f);
+                if (Mathf.Abs(turn) > 0.05f)
+                    transform.Rotate(0f, turn * steerSpeed * Time.deltaTime, 0f);
+
+                float forwardAmt = input.y;
+                if (forwardAmt >= -0.05f)
+                    forwardAmt = Mathf.Max(forwardAmt, Mathf.Abs(turn) * 0.85f);
+                forwardAmt = Mathf.Clamp(forwardAmt, -0.7f, 1f);
+
+                dir = transform.forward * forwardAmt;
+                bool moving = Mathf.Abs(forwardAmt) > 0.05f;
+                isRunning = moving && forwardAmt > 0f && (Input.GetKey(runKey) || SpeedButtonHeld);
             }
             else
             {
-                dir = new Vector3(input.x, 0, input.y);
-            }
-            if (dir.sqrMagnitude > 1f) dir.Normalize();
+                Camera cam = Camera.main;
+                if (cam != null)
+                {
+                    Vector3 fwd = cam.transform.forward;
+                    fwd.y = 0f;
+                    if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
+                    fwd.Normalize();
+                    Vector3 right = cam.transform.right;
+                    right.y = 0f;
+                    if (right.sqrMagnitude < 0.0001f) right = Vector3.right;
+                    right.Normalize();
+                    dir = right * input.x + fwd * input.y;
+                }
+                else
+                {
+                    dir = new Vector3(input.x, 0, input.y);
+                }
+                if (dir.sqrMagnitude > 1f) dir.Normalize();
 
-            if (dir.sqrMagnitude > 0.001f)
-            {
-                var look = Quaternion.LookRotation(dir);
-                transform.rotation = Quaternion.Slerp(transform.rotation, look, turnSpeed * Time.deltaTime);
+                if (dir.sqrMagnitude > 0.001f)
+                {
+                    var look = Quaternion.LookRotation(dir);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, look, turnSpeed * Time.deltaTime);
+                }
+
+                isRunning = dir.sqrMagnitude > 0.001f && (Input.GetKey(runKey) || SpeedButtonHeld);
             }
 
-            bool isRunning = dir.sqrMagnitude > 0.001f && Input.GetKey(runKey);
             float moveSpeed = isRunning ? speed * runMultiplier : speed;
 
             _vy += Physics.gravity.y * Time.deltaTime;

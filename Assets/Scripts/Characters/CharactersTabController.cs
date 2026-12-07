@@ -148,32 +148,6 @@ namespace SaveWaterEG
             backRaw.gameObject.AddComponent<MenuButtonFX>().phase = 0f;
 
             // =====================================
-            // TITLE
-            // =====================================
-
-            var titleRt = UIFactory.Place(
-                _stage,
-                "Title",
-                0.25f, 0.73f,
-                0.75f, 0.84f
-            );
-
-            var title = UIFactory.Label(
-                titleRt,
-                "t",
-                "اختار بطلك!",
-                56,
-                new Color(1f, 0.78f, 0.12f)
-            );
-
-            title.fontStyle = FontStyle.Bold;
-
-            var tol = title.gameObject.AddComponent<Outline>();
-
-            tol.effectColor = new Color(0.55f, 0.28f, 0.02f, 0.9f);
-            tol.effectDistance = new Vector2(2, -2);
-
-            // =====================================
             // CHARACTER CARDS
             // =====================================
 

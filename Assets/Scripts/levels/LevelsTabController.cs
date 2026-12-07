@@ -175,39 +175,9 @@ namespace SaveWaterEG
         Text _counter;
         RawImage _counterImg;
         RectTransform _drawnCounter;
-        RawImage[] _glow;
-        RawImage[][] _spark;
-        float[] _glowAmt = new float[LevelCount];
         int _hover = -1;
         Vector2 _droppyBase;
-        static Texture2D _glowTex, _sparkTex;
 
-        // soft round glow, drawn in code
-        static Texture2D MakeGlow()
-        {
-            if (_glowTex != null) return _glowTex;
-            int n = 128; var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
-            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
-            {
-                float d = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f, n / 2f)) / (n / 2f);
-                float a = Mathf.Clamp01(1f - d); a = a * a;
-                t.SetPixel(x, y, new Color(1f, 0.93f, 0.45f, a));
-            }
-            t.Apply(); t.wrapMode = TextureWrapMode.Clamp; return _glowTex = t;
-        }
-        // 4-point sparkle, drawn in code (used when star_full art is missing)
-        static Texture2D MakeSpark()
-        {
-            if (_sparkTex != null) return _sparkTex;
-            int n = 64; var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
-            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
-            {
-                float dx = Mathf.Abs(x - n / 2f) / (n / 2f), dy = Mathf.Abs(y - n / 2f) / (n / 2f);
-                float a = Mathf.Clamp01(1f - (Mathf.Sqrt(dx) + Mathf.Sqrt(dy)));
-                t.SetPixel(x, y, new Color(1f, 0.95f, 0.55f, Mathf.Clamp01(a * 2f)));
-            }
-            t.Apply(); t.wrapMode = TextureWrapMode.Clamp; return _sparkTex = t;
-        }
         static bool Unlocked(int n) { return n <= Done + 1; }
 
         void Hover(int i)
@@ -319,39 +289,16 @@ namespace SaveWaterEG
 
         void Update()
         {
-            if (_cards == null || _glow == null || _spark == null || _stage == null) return;
-            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-            float t = Time.unscaledTime;
+            if (_cards == null || _stage == null) return;
             int cur = Done < LevelCount ? Done : -1; // current level index (0-based), none when all done
+            int active = (_hover >= 0 && Unlocked(_hover + 1)) ? _hover : cur;
             for (int k = 0; k < LevelCount; k++)
             {
-                int active = (_hover >= 0 && Unlocked(_hover + 1)) ? _hover : cur; // glow follows the hover, else the current level
+                if (_cards[k] == null) continue;
                 bool lit = (k == active);
-                if (_cards[k] == null || _glow[k] == null || _spark[k] == null) continue;
                 ApplyArt(k, cur);
                 _target[k] = lit ? 1.08f : 1f;
                 if (_fx[k] != null) _fx[k].target = _target[k]; // pulse itself runs in LevelCardFX.LateUpdate
-
-                _glowAmt[k] = Mathf.Lerp(_glowAmt[k], lit ? 1f : 0f, 1f - Mathf.Exp(-9f * dt));
-                float pulse = 0.75f + 0.25f * Mathf.Sin(t * 3f + k);
-                _glow[k].color = new Color(1, 1, 1, _glowAmt[k] * pulse);
-                for (int j = 0; j < 7; j++)
-                {
-                    var sp = _spark[k][j]; if (sp == null) continue;
-                    float ph = j * 0.9f + k;
-                    float tw = Mathf.Clamp01(0.5f + 0.5f * Mathf.Sin(t * 3f + ph * 2f));
-                    sp.color = new Color(1, 1, 1, _glowAmt[k] * tw);
-                    // sparkles drift around the island in a ring
-                    float ang = ph + t * 0.6f * (j % 2 == 0 ? 1 : -1);
-                    float hf = CardH(k), wf = hf * 0.7675f * 9f / 16f;
-                    float px = CardX(k) + Mathf.Cos(ang) * wf * 0.62f;
-                    float py = 0.29f + hf * 0.55f + Mathf.Sin(ang) * hf * 0.55f;
-                    float sz = (0.012f + 0.01f * tw);
-                    sp.rectTransform.anchorMin = new Vector2(px - sz, py - sz * 1.78f);
-                    sp.rectTransform.anchorMax = new Vector2(px + sz, py + sz * 1.78f);
-                    sp.rectTransform.offsetMin = Vector2.zero; sp.rectTransform.offsetMax = Vector2.zero;
-                    sp.rectTransform.localRotation = Quaternion.Euler(0, 0, t * 40f + j * 30f);
-                }
             }
         }
     }
