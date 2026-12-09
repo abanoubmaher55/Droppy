@@ -9,6 +9,7 @@ namespace SaveWaterEG
     public class PlayerController3D : MonoBehaviour
     {
         public static bool SpeedButtonHeld { get; set; }
+        public static bool SpeedControlledByTimer { get; set; }
 
         public float speed = 5.5f;
         public float runMultiplier = 1.85f;
@@ -57,7 +58,8 @@ namespace SaveWaterEG
 
                 dir = transform.forward * forwardAmt;
                 bool moving = Mathf.Abs(forwardAmt) > 0.05f;
-                isRunning = moving && forwardAmt > 0f && (Input.GetKey(runKey) || SpeedButtonHeld);
+                bool wantSprint = SpeedControlledByTimer ? SpeedButtonHeld : (Input.GetKey(runKey) || SpeedButtonHeld);
+                isRunning = moving && forwardAmt > 0f && wantSprint;
             }
             else
             {
@@ -86,7 +88,8 @@ namespace SaveWaterEG
                     transform.rotation = Quaternion.Slerp(transform.rotation, look, turnSpeed * Time.deltaTime);
                 }
 
-                isRunning = dir.sqrMagnitude > 0.001f && (Input.GetKey(runKey) || SpeedButtonHeld);
+                bool wantSprint = SpeedControlledByTimer ? SpeedButtonHeld : (Input.GetKey(runKey) || SpeedButtonHeld);
+                isRunning = dir.sqrMagnitude > 0.001f && wantSprint;
             }
 
             float moveSpeed = isRunning ? speed * runMultiplier : speed;

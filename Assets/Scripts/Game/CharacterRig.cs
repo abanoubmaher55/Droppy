@@ -57,7 +57,7 @@ namespace SaveWaterEG
                 visual.transform.localRotation = Quaternion.identity;
                 StripPhysics(visual);
                 rig.HookAnimator(visual);
-                Normalize(visual);
+                Normalize(visual, rig._anim);
             }
             else
             {
@@ -107,8 +107,9 @@ namespace SaveWaterEG
             foreach (var c in go.GetComponentsInChildren<Collider>()) Destroy(c);
         }
 
-        // Scales the visual to TargetHeight and puts its feet on y=0.
-        static void Normalize(GameObject visual)
+        // Scales the visual to TargetHeight (preserving exact original size) and
+        // shifts vertically so the lowest actual mesh vertex touches y=0.
+        static void Normalize(GameObject visual, Component anim)
         {
             var rends = visual.GetComponentsInChildren<Renderer>();
             if (rends.Length == 0) return;
@@ -119,14 +120,78 @@ namespace SaveWaterEG
                 float k = TargetHeight / b.size.y;
                 visual.transform.localScale = visual.transform.localScale * k;
             }
-            // recompute and lift so feet touch parent origin (holder origin = feet)
-            rends = visual.GetComponentsInChildren<Renderer>();
-            b = rends[0].bounds;
-            foreach (var r in rends) b.Encapsulate(r.bounds);
+
+            if (anim != null)
+            {
+                try
+                {
+                    var upd = anim.GetType().GetMethod("Update", new[] { typeof(float) });
+                    if (upd != null) upd.Invoke(anim, new object[] { 0f });
+                }
+                catch (Exception) { }
+            }
+
+            float minY;
+            if (!TryMeasureMinVertexY(visual, out minY))
+            {
+                rends = visual.GetComponentsInChildren<Renderer>();
+                b = rends[0].bounds;
+                foreach (var r in rends) b.Encapsulate(r.bounds);
+                minY = b.min.y;
+            }
             float targetMinY = visual.transform.parent != null ? visual.transform.parent.position.y : 0f;
             var wp = visual.transform.position;
-            wp.y += (targetMinY - b.min.y);
+            wp.y += (targetMinY - minY);
             visual.transform.position = wp;
+        }
+
+        static bool TryMeasureMinVertexY(GameObject visual, out float minY)
+        {
+            minY = float.MaxValue;
+            bool found = false;
+
+            var smrs = visual.GetComponentsInChildren<SkinnedMeshRenderer>();
+            if (smrs.Length > 0)
+            {
+                var baked = new Mesh();
+                for (int i = 0; i < smrs.Length; i++)
+                {
+                    var smr = smrs[i];
+                    if (smr == null || smr.sharedMesh == null) continue;
+                    smr.updateWhenOffscreen = true;
+                    baked.Clear();
+                    smr.BakeMesh(baked, false);
+                    var verts = baked.vertices;
+                    var tr = smr.transform;
+                    for (int v = 0; v < verts.Length; v++)
+                    {
+                        float wy = tr.TransformPoint(verts[v]).y;
+                        if (wy < minY) minY = wy;
+                        found = true;
+                    }
+                }
+                Destroy(baked);
+            }
+
+            if (!found)
+            {
+                var mfs = visual.GetComponentsInChildren<MeshFilter>();
+                for (int i = 0; i < mfs.Length; i++)
+                {
+                    var mf = mfs[i];
+                    if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                    var verts = mf.sharedMesh.vertices;
+                    var tr = mf.transform;
+                    for (int v = 0; v < verts.Length; v++)
+                    {
+                        float wy = tr.TransformPoint(verts[v]).y;
+                        if (wy < minY) minY = wy;
+                        found = true;
+                    }
+                }
+            }
+
+            return found;
         }
 
         GameObject BuildPlaceholder(Transform parent, Color tint, bool withLimbs)

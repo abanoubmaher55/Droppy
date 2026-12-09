@@ -35,6 +35,7 @@ namespace SaveWaterEG
 
         // HUD
         Text _wasteText;
+        Image _wasteBarFill;
         Text _titleText;
         Text _wrongWayText;
         RectTransform _overlay;
@@ -125,12 +126,14 @@ namespace SaveWaterEG
         void BuildPlayer(int role)
         {
             var go = new GameObject("Player");
-            // starts in the sky and drops in with Droppy at the level start
-            go.transform.position = _city.spawn + Vector3.up * 9f;
+            Vector3 spawnPos = _city.spawn;
+            spawnPos.y = NpcWalker.SampleGroundY(spawnPos.x, spawnPos.z, _city.roadY);
+            go.transform.position = spawnPos;
             var cc = go.AddComponent<CharacterController>();
             cc.height = CharacterRig.TargetHeight;
             cc.radius = 0.6f;
-            cc.center = new Vector3(0, CharacterRig.TargetHeight * 0.5f, 0);
+            cc.skinWidth = 0.02f;
+            cc.center = new Vector3(0, CharacterRig.TargetHeight * 0.5f + cc.skinWidth, 0);
             cc.slopeLimit = 50f;
             cc.stepOffset = 0.5f;
 
@@ -207,18 +210,116 @@ namespace SaveWaterEG
             _sfx.playOnAwake = false;
             _sfx.spatialBlend = 0f;   // 2D: same level everywhere
 
-            // waste counter (top left)
-            var wasteRt = UIFactory.Place(canvas.transform, "Waste", 0.02f, 0.9f, 0.3f, 0.99f);
-            UIFactory.Panel(wasteRt, "bg", new Color(0.1f, 0.25f, 0.45f, 0.85f)).GetComponent<Image>().raycastTarget = false;
-            _wasteText = UIFactory.Label(wasteRt, "t", "x", 30, Color.white);
+            // Waste counter badge (top left) — water-themed pill with drop emblem & live meter
+            var wasteRt = UIFactory.Place(canvas.transform, "Waste", 0.015f, 0.888f, 0.320f, 0.986f);
+            var wShadow = UIFactory.Sub(wasteRt, "shadow", Vector2.zero, Vector2.one, new Vector2(4f, -5f), new Vector2(4f, -5f))
+                .gameObject.AddComponent<Image>();
+            wShadow.sprite = UIFactory.RoundedSprite(30);
+            wShadow.type = Image.Type.Sliced;
+            wShadow.color = new Color(0.02f, 0.10f, 0.22f, 0.45f);
+            wShadow.raycastTarget = false;
+
+            var wBg = UIFactory.Root(wasteRt, "bg").gameObject.AddComponent<Image>();
+            wBg.sprite = UIFactory.RoundedSprite(30);
+            wBg.type = Image.Type.Sliced;
+            wBg.color = new Color(0.06f, 0.27f, 0.52f, 0.94f);
+            wBg.raycastTarget = false;
+
+            var wRim = UIFactory.Root(wasteRt, "rim").gameObject.AddComponent<Image>();
+            wRim.sprite = UIFactory.RoundedBorderSprite(30, 3);
+            wRim.type = Image.Type.Sliced;
+            wRim.color = new Color(0.40f, 0.84f, 1f, 0.88f);
+            wRim.raycastTarget = false;
+
+            var wBadgeRt = UIFactory.Place(wasteRt, "badge", 0.025f, 0.12f, 0.185f, 0.88f);
+            var wBadgeFit = wBadgeRt.gameObject.AddComponent<AspectRatioFitter>();
+            wBadgeFit.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            wBadgeFit.aspectRatio = 1f;
+            var wBadgeBg = wBadgeRt.gameObject.AddComponent<Image>();
+            wBadgeBg.sprite = UIFactory.RoundedSprite(48, 96);
+            wBadgeBg.color = new Color(0.10f, 0.54f, 0.94f, 1f);
+            wBadgeBg.raycastTarget = false;
+            var wBadgeRim = UIFactory.Root(wBadgeRt, "rim").gameObject.AddComponent<Image>();
+            wBadgeRim.sprite = UIFactory.RoundedBorderSprite(48, 3, 96);
+            wBadgeRim.color = new Color(0.75f, 0.95f, 1f, 0.9f);
+            wBadgeRim.raycastTarget = false;
+            var wDropRt = UIFactory.Place(wBadgeRt, "drop", 0.18f, 0.16f, 0.82f, 0.84f);
+            var wDrop = wDropRt.gameObject.AddComponent<Image>();
+            wDrop.sprite = UIFactory.DropSprite(128);
+            wDrop.preserveAspect = true;
+            wDrop.color = Color.white;
+            wDrop.raycastTarget = false;
+
+            var wTxtRt = UIFactory.Place(wasteRt, "txt", 0.20f, 0.42f, 0.95f, 0.92f);
+            _wasteText = UIFactory.Label(wTxtRt, "t", "الهدر: 0.0 / 25 لتر", 26, Color.white, TextAnchor.MiddleCenter);
             _wasteText.fontStyle = FontStyle.Bold;
+            _wasteText.resizeTextForBestFit = true;
+            _wasteText.resizeTextMinSize = 15;
+            _wasteText.resizeTextMaxSize = 26;
             _wasteText.raycastTarget = false;
 
-            // level title (top center)
-            var titleRt = UIFactory.Place(canvas.transform, "Title", 0.33f, 0.9f, 0.66f, 0.99f);
-            UIFactory.Panel(titleRt, "bg", new Color(0.1f, 0.25f, 0.45f, 0.7f)).GetComponent<Image>().raycastTarget = false;
-            _titleText = UIFactory.Label(titleRt, "t", "x", 28, Color.white);
+            var barTrackRt = UIFactory.Place(wasteRt, "track", 0.21f, 0.16f, 0.94f, 0.36f);
+            var barTrack = barTrackRt.gameObject.AddComponent<Image>();
+            barTrack.sprite = UIFactory.RoundedSprite(10, 48);
+            barTrack.type = Image.Type.Sliced;
+            barTrack.color = new Color(0.03f, 0.13f, 0.28f, 0.95f);
+            barTrack.raycastTarget = false;
+            var barFillRt = UIFactory.Place(barTrackRt, "fill", 0f, 0f, 0f, 1f);
+            _wasteBarFill = barFillRt.gameObject.AddComponent<Image>();
+            _wasteBarFill.sprite = UIFactory.RoundedSprite(10, 48);
+            _wasteBarFill.type = Image.Type.Sliced;
+            _wasteBarFill.color = new Color(0.18f, 0.82f, 1f, 1f);
+            _wasteBarFill.raycastTarget = false;
+
+            // Level & character banner pill (top center)
+            int roleIdx = Mathf.Clamp(GameManager.I.selectedCharacter, 0, CharacterRig.RoleColors.Length - 1);
+            Color roleCol = CharacterRig.RoleColors[roleIdx];
+            var titleRt = UIFactory.Place(canvas.transform, "Title", 0.335f, 0.892f, 0.760f, 0.984f);
+            var tShadow = UIFactory.Sub(titleRt, "shadow", Vector2.zero, Vector2.one, new Vector2(4f, -5f), new Vector2(4f, -5f))
+                .gameObject.AddComponent<Image>();
+            tShadow.sprite = UIFactory.RoundedSprite(30);
+            tShadow.type = Image.Type.Sliced;
+            tShadow.color = new Color(0.02f, 0.10f, 0.22f, 0.40f);
+            tShadow.raycastTarget = false;
+
+            var tBg = UIFactory.Root(titleRt, "bg").gameObject.AddComponent<Image>();
+            tBg.sprite = UIFactory.RoundedSprite(30);
+            tBg.type = Image.Type.Sliced;
+            tBg.color = new Color(0.08f, 0.34f, 0.65f, 0.93f);
+            tBg.raycastTarget = false;
+
+            var tRim = UIFactory.Root(titleRt, "rim").gameObject.AddComponent<Image>();
+            tRim.sprite = UIFactory.RoundedBorderSprite(30, 3);
+            tRim.type = Image.Type.Sliced;
+            tRim.color = new Color(0.62f, 0.88f, 1f, 0.85f);
+            tRim.raycastTarget = false;
+
+            // Role color accent pill + star on the left side of the banner
+            var tRoleRt = UIFactory.Place(titleRt, "roleDot", 0.02f, 0.16f, 0.12f, 0.84f);
+            var tRoleFit = tRoleRt.gameObject.AddComponent<AspectRatioFitter>();
+            tRoleFit.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            tRoleFit.aspectRatio = 1f;
+            var tRoleBg = tRoleRt.gameObject.AddComponent<Image>();
+            tRoleBg.sprite = UIFactory.RoundedSprite(48, 96);
+            tRoleBg.color = roleCol;
+            tRoleBg.raycastTarget = false;
+            var tRoleRim = UIFactory.Root(tRoleRt, "rim").gameObject.AddComponent<Image>();
+            tRoleRim.sprite = UIFactory.RoundedBorderSprite(48, 3, 96);
+            tRoleRim.color = Color.white;
+            tRoleRim.raycastTarget = false;
+            var tStarRt = UIFactory.Place(tRoleRt, "star", 0.18f, 0.18f, 0.82f, 0.82f);
+            var tStar = tStarRt.gameObject.AddComponent<Image>();
+            tStar.sprite = UIFactory.GlossyStarSprite(128);
+            tStar.preserveAspect = true;
+            tStar.color = Color.white;
+            tStar.raycastTarget = false;
+
+            var tTxtRt = UIFactory.Place(titleRt, "txt", 0.13f, 0.10f, 0.96f, 0.90f);
+            _titleText = UIFactory.Label(tTxtRt, "t", "x", 26, Color.white, TextAnchor.MiddleCenter);
             _titleText.fontStyle = FontStyle.Bold;
+            _titleText.resizeTextForBestFit = true;
+            _titleText.resizeTextMinSize = 15;
+            _titleText.resizeTextMaxSize = 27;
             _titleText.raycastTarget = false;
 
             // back button (top left)
@@ -321,95 +422,219 @@ namespace SaveWaterEG
             StartCoroutine(ShowScreen(BuildIntroCard));
         }
 
+        static Texture2D LoadScreenArt(int role, int level, string kind)
+        {
+            return Resources.Load<Texture2D>($"Art/level_screens/role{role}_l{level}_{kind}");
+        }
+
+        RectTransform BuildFittedArtCard(Texture2D tex)
+        {
+            var holder = UIFactory.Place(_overlay, "ArtCard", 0.04f, 0.03f, 0.96f, 0.97f);
+            var fit = holder.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fit.aspectRatio = (float)tex.width / Mathf.Max(1, tex.height);
+
+            var raw = holder.gameObject.AddComponent<RawImage>();
+            raw.texture = tex;
+            raw.color = Color.white;
+            raw.raycastTarget = false;
+            return holder;
+        }
+
+        // Builds a water-splash + top level pill + wooden header banner frame (matching the
+        // Drive artwork style) for ShowChoices and any role without custom PNG screens.
+        RectTransform BuildSplashCardBase(float x0, float y0, float x1, float y1, string bannerTitle, Color titleCol, bool showDroppy)
+        {
+            var card = UIFactory.Place(_overlay, "card", x0, y0, x1, y1);
+
+            // Outer water-blue splash border + ice-blue inner background
+            var outer = UIFactory.Root(card, "outer").gameObject.AddComponent<Image>();
+            outer.sprite = UIFactory.RoundedSprite(48);
+            outer.type = Image.Type.Sliced;
+            outer.color = new Color(0.08f, 0.56f, 0.96f, 0.98f);
+            outer.raycastTarget = false;
+
+            var inner = UIFactory.Sub(card, "inner", Vector2.zero, Vector2.one, new Vector2(12f, 14f), new Vector2(-12f, -12f))
+                .gameObject.AddComponent<Image>();
+            inner.sprite = UIFactory.RoundedSprite(40);
+            inner.type = Image.Type.Sliced;
+            inner.color = new Color(0.94f, 0.98f, 1f, 0.98f);
+            inner.raycastTarget = false;
+
+            var innerRim = UIFactory.Root(inner.transform, "rim").gameObject.AddComponent<Image>();
+            innerRim.sprite = UIFactory.RoundedBorderSprite(40, 3);
+            innerRim.type = Image.Type.Sliced;
+            innerRim.color = new Color(0.42f, 0.80f, 1f, 0.65f);
+            innerRim.raycastTarget = false;
+
+            // Decorative bottom water-wave strip
+            var waveRt = UIFactory.Place(card, "wave", 0.01f, 0.005f, 0.99f, 0.075f);
+            var waveImg = waveRt.gameObject.AddComponent<Image>();
+            waveImg.sprite = UIFactory.RoundedSprite(28);
+            waveImg.type = Image.Type.Sliced;
+            waveImg.color = new Color(0.12f, 0.68f, 0.98f, 0.90f);
+            waveImg.raycastTarget = false;
+
+            // Decorative water droplets in the upper corners
+            Vector2[] dropSpots = { new Vector2(0.055f, 0.85f), new Vector2(0.945f, 0.85f), new Vector2(0.08f, 0.14f), new Vector2(0.92f, 0.14f) };
+            for (int i = 0; i < dropSpots.Length; i++)
+            {
+                var dRt = UIFactory.Sub(card, "drop" + i, dropSpots[i], dropSpots[i], new Vector2(-16f, -18f), new Vector2(16f, 18f));
+                var dImg = dRt.gameObject.AddComponent<Image>();
+                dImg.sprite = UIFactory.DropSprite(128);
+                dImg.preserveAspect = true;
+                dImg.color = new Color(0.24f, 0.74f, 0.98f, 0.72f);
+                dImg.raycastTarget = false;
+            }
+
+            // Wooden header banner near the top
+            var woodBorder = UIFactory.Place(card, "woodBanner", 0.15f, 0.835f, 0.85f, 0.955f);
+            var wbImg = woodBorder.gameObject.AddComponent<Image>();
+            wbImg.sprite = UIFactory.RoundedSprite(34);
+            wbImg.type = Image.Type.Sliced;
+            wbImg.color = new Color(0.36f, 0.16f, 0.04f, 1f);
+            wbImg.raycastTarget = false;
+
+            var woodFill = UIFactory.Sub(woodBorder, "fill", Vector2.zero, Vector2.one, new Vector2(5f, 5f), new Vector2(-5f, -5f))
+                .gameObject.AddComponent<Image>();
+            woodFill.sprite = UIFactory.RoundedSprite(30);
+            woodFill.type = Image.Type.Sliced;
+            woodFill.color = new Color(0.97f, 0.71f, 0.18f, 1f);
+            woodFill.raycastTarget = false;
+
+            var woodShine = UIFactory.Place(woodFill.transform, "shine", 0.05f, 0.68f, 0.95f, 0.90f)
+                .gameObject.AddComponent<Image>();
+            woodShine.sprite = UIFactory.RoundedSprite(14);
+            woodShine.type = Image.Type.Sliced;
+            woodShine.color = new Color(1f, 0.92f, 0.62f, 0.45f);
+            woodShine.raycastTarget = false;
+
+            // Silver rivets on left & right of wooden banner
+            for (int r = 0; r < 2; r++)
+            {
+                float rx = r == 0 ? 0.045f : 0.955f;
+                var riv = UIFactory.Sub(woodFill.transform, "riv" + r, new Vector2(rx, 0.5f), new Vector2(rx, 0.5f),
+                    new Vector2(-9f, -9f), new Vector2(9f, 9f)).gameObject.AddComponent<Image>();
+                riv.sprite = UIFactory.RoundedSprite(16, 32);
+                riv.color = new Color(0.84f, 0.88f, 0.92f, 1f);
+                riv.raycastTarget = false;
+            }
+
+            var bTxtRt = UIFactory.Place(woodFill.transform, "title", 0.08f, 0.06f, 0.92f, 0.90f);
+            var bt = UIFactory.Label(bTxtRt, "t", bannerTitle, 42, titleCol);
+            bt.fontStyle = FontStyle.Bold;
+            bt.resizeTextForBestFit = true;
+            bt.resizeTextMinSize = 20;
+            bt.resizeTextMaxSize = 44;
+            bt.raycastTarget = false;
+
+            // Top blue "المستوى X" pill straddling above the wooden banner
+            var lvPill = UIFactory.Place(card, "levelPill", 0.34f, 0.945f, 0.66f, 1.035f);
+            var lvRim = lvPill.gameObject.AddComponent<Image>();
+            lvRim.sprite = UIFactory.RoundedSprite(28);
+            lvRim.type = Image.Type.Sliced;
+            lvRim.color = new Color(0.05f, 0.34f, 0.72f, 1f);
+            lvRim.raycastTarget = false;
+            var lvFill = UIFactory.Sub(lvPill, "fill", Vector2.zero, Vector2.one, new Vector2(4f, 4f), new Vector2(-4f, -4f))
+                .gameObject.AddComponent<Image>();
+            lvFill.sprite = UIFactory.RoundedSprite(24);
+            lvFill.type = Image.Type.Sliced;
+            lvFill.color = new Color(0.10f, 0.56f, 0.96f, 1f);
+            lvFill.raycastTarget = false;
+
+            var lvDrop = UIFactory.Place(lvFill.transform, "d", 0.72f, 0.14f, 0.90f, 0.86f)
+                .gameObject.AddComponent<Image>();
+            lvDrop.sprite = UIFactory.DropSprite(128);
+            lvDrop.preserveAspect = true;
+            lvDrop.color = new Color(0.75f, 0.95f, 1f, 1f);
+            lvDrop.raycastTarget = false;
+
+            var lvTxt = UIFactory.Label(UIFactory.Place(lvFill.transform, "t", 0.08f, 0.05f, 0.74f, 0.95f),
+                "x", "المستوى " + _level.level, 28, Color.white);
+            lvTxt.fontStyle = FontStyle.Bold;
+            lvTxt.resizeTextForBestFit = true;
+            lvTxt.resizeTextMinSize = 16;
+            lvTxt.resizeTextMaxSize = 30;
+            lvTxt.raycastTarget = false;
+
+            if (showDroppy)
+            {
+                var dTex = Resources.Load<Texture2D>("Art/main_menu/droppy") ?? Resources.Load<Texture2D>("Art/levels_tab/droppy");
+                if (dTex != null)
+                {
+                    var dRt = UIFactory.Place(card, "droppy", 0.04f, 0.06f, 0.28f, 0.54f);
+                    var dRaw = dRt.gameObject.AddComponent<RawImage>();
+                    dRaw.texture = dTex;
+                    dRaw.color = Color.white;
+                    dRaw.raycastTarget = false;
+                    var dFit = dRt.gameObject.AddComponent<AspectRatioFitter>();
+                    dFit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                    dFit.aspectRatio = (float)dTex.width / Mathf.Max(1, dTex.height);
+                }
+            }
+
+            return card;
+        }
+
         void BuildIntroCard()
         {
-            var card = UIFactory.Place(_overlay, "card", 0.20f, 0.20f, 0.80f, 0.82f);
-            var introBg = card.gameObject.AddComponent<Image>();
-            introBg.sprite = UIFactory.RoundedSprite(44);
-            introBg.type = Image.Type.Sliced;
-            introBg.color = new Color(1f, 1f, 1f, 0.97f);
+            int role = Mathf.Clamp(GameManager.I.selectedCharacter, 0, GameManager.RoleCount - 1);
+            var artTex = LoadScreenArt(role, _level.level, "intro");
+            if (artTex != null)
+            {
+                var card = BuildFittedArtCard(artTex);
+                MakeResultButton(card, "start", "ابدأ!", new Color(0.13f, 0.78f, 0.34f), 0, 0.380f, 0.620f, () =>
+                {
+                    _overlay.gameObject.SetActive(false);
+                    if (_pc != null) _pc.enabled = true;
+                    running = true;
+                }, 0.085f, 0.280f, 34);
+                UISoundManager.HookAllStatic();
+                return;
+            }
 
-            string badgeText = "";
+            // Fallback (e.g. Collector role) using matching splash + wooden banner style
             string headline = _level.title;
             int colon = _level.title.IndexOf(':');
-            if (colon > 0)
-            {
-                badgeText = _level.title.Substring(0, colon).Trim();
-                headline = _level.title.Substring(colon + 1).Trim();
-            }
+            if (colon > 0) headline = _level.title.Substring(colon + 1).Trim();
 
-            if (badgeText.Length > 0)
-            {
-                var bdRt = UIFactory.Place(card, "badge", 0.355f, 0.860f, 0.645f, 0.940f);
-                var bdImg = bdRt.gameObject.AddComponent<Image>();
-                bdImg.sprite = UIFactory.RoundedSprite(28);
-                bdImg.type = Image.Type.Sliced;
-                bdImg.color = new Color(0.88f, 0.94f, 1f, 1f);
-                bdImg.raycastTarget = false;
+            var fallbackCard = BuildSplashCardBase(0.10f, 0.08f, 0.90f, 0.88f, headline, new Color(0.05f, 0.24f, 0.52f), true);
 
-                var bdDropRt = UIFactory.Place(bdRt, "d", 0.800f, 0.18f, 0.890f, 0.82f);
-                var bdDrop = bdDropRt.gameObject.AddComponent<Image>();
-                bdDrop.sprite = UIFactory.DropSprite(128);
-                bdDrop.preserveAspect = true;
-                bdDrop.color = new Color(0.13f, 0.55f, 0.92f);
-                bdDrop.raycastTarget = false;
-
-                var bdTx = UIFactory.Label(bdRt, "x", badgeText, 26, new Color(0.08f, 0.42f, 0.72f));
-                bdTx.fontStyle = FontStyle.Bold;
-                bdTx.rectTransform.anchorMin = new Vector2(0.05f, 0.05f);
-                bdTx.rectTransform.anchorMax = new Vector2(0.82f, 0.95f);
-                bdTx.rectTransform.offsetMin = Vector2.zero;
-                bdTx.rectTransform.offsetMax = Vector2.zero;
-                bdTx.resizeTextForBestFit = true; bdTx.resizeTextMinSize = 18; bdTx.resizeTextMaxSize = 26;
-            }
-
-            var tRt = UIFactory.Place(card, "t", 0.05f, 0.712f, 0.95f, 0.840f);
-            var t = UIFactory.Label(tRt, "x", headline, 44, new Color(0.06f, 0.28f, 0.54f));
-            t.fontStyle = FontStyle.Bold;
-            t.resizeTextForBestFit = true; t.resizeTextMinSize = 24; t.resizeTextMaxSize = 44;
-
-            var lineRt = UIFactory.Place(card, "line", 0.09f, 0.690f, 0.91f, 0.698f);
-            var line = lineRt.gameObject.AddComponent<Image>();
-            line.sprite = UIFactory.WhiteSprite();
-            line.color = new Color(0.60f, 0.77f, 0.90f, 0.9f);
-            line.raycastTarget = false;
-
-            var bRt = UIFactory.Place(card, "b", 0.08f, 0.552f, 0.92f, 0.672f);
-            var b = UIFactory.Label(bRt, "x", StripEmoji(_level.intro), 28, new Color(0.16f, 0.26f, 0.42f));
+            var bRt = UIFactory.Place(fallbackCard, "b", 0.28f, 0.58f, 0.93f, 0.78f);
+            var b = UIFactory.Label(bRt, "x", StripEmoji(_level.intro), 28, new Color(0.10f, 0.24f, 0.44f));
+            b.fontStyle = FontStyle.Bold;
             b.resizeTextForBestFit = true; b.resizeTextMinSize = 18; b.resizeTextMaxSize = 28;
 
-            var pRt = UIFactory.Place(card, "p", 0.235f, 0.462f, 0.765f, 0.538f);
+            var pRt = UIFactory.Place(fallbackCard, "p", 0.33f, 0.45f, 0.82f, 0.56f);
             var pImg = pRt.gameObject.AddComponent<Image>();
             pImg.sprite = UIFactory.RoundedSprite(26);
             pImg.type = Image.Type.Sliced;
-            pImg.color = new Color(0.90f, 0.95f, 1f, 1f);
+            pImg.color = new Color(0.68f, 0.89f, 0.98f, 0.92f);
             pImg.raycastTarget = false;
 
-            var pdRt = UIFactory.Place(pRt, "d", 0.800f, 0.18f, 0.890f, 0.82f);
+            var pdRt = UIFactory.Place(pRt, "d", 0.78f, 0.14f, 0.90f, 0.86f);
             var pdImg = pdRt.gameObject.AddComponent<Image>();
             pdImg.sprite = UIFactory.DropSprite(128);
             pdImg.preserveAspect = true;
-            pdImg.color = new Color(0.13f, 0.55f, 0.92f);
+            pdImg.color = new Color(0.10f, 0.55f, 0.95f);
             pdImg.raycastTarget = false;
 
-            var pl = UIFactory.Label(pRt, "x", "شخصيتك: " + GameManager.CharacterNames[Mathf.Max(0, GameManager.I.selectedCharacter)], 26, new Color(0.08f, 0.38f, 0.62f));
+            var pl = UIFactory.Label(UIFactory.Place(pRt, "x", 0.06f, 0.05f, 0.78f, 0.95f),
+                "x", "شخصيتك: " + GameManager.CharacterNames[role], 26, new Color(0.06f, 0.26f, 0.48f));
             pl.fontStyle = FontStyle.Bold;
-            pl.rectTransform.anchorMin = new Vector2(0.05f, 0.05f);
-            pl.rectTransform.anchorMax = new Vector2(0.82f, 0.95f);
-            pl.rectTransform.offsetMin = Vector2.zero;
-            pl.rectTransform.offsetMax = Vector2.zero;
             pl.resizeTextForBestFit = true; pl.resizeTextMinSize = 16; pl.resizeTextMaxSize = 26;
 
-            var hRt = UIFactory.Place(card, "h", 0.08f, 0.404f, 0.92f, 0.448f);
-            var hl = UIFactory.Label(hRt, "x", "اتبع الأسهم الصفرا على الطريق لحد العطل!", 24, new Color(0.40f, 0.48f, 0.60f));
+            var hRt = UIFactory.Place(fallbackCard, "h", 0.30f, 0.34f, 0.88f, 0.43f);
+            var hl = UIFactory.Label(hRt, "x", "اتبع الأسهم الصفرا على الطريق لحد العطل!", 24, new Color(0.12f, 0.28f, 0.48f));
+            hl.fontStyle = FontStyle.Bold;
             hl.resizeTextForBestFit = true; hl.resizeTextMinSize = 15; hl.resizeTextMaxSize = 24;
 
-            MakeResultButton(card, "start", "ابدأ!", new Color(0.13f, 0.78f, 0.34f), 0, 0.430f, 0.570f, () =>
+            MakeResultButton(fallbackCard, "start", "ابدأ!", new Color(0.13f, 0.78f, 0.34f), 0, 0.400f, 0.620f, () =>
             {
                 _overlay.gameObject.SetActive(false);
                 if (_pc != null) _pc.enabled = true;
                 running = true;
-            }, 0.050f, 0.291f, 32);
+            }, 0.090f, 0.300f, 34);
             UISoundManager.HookAllStatic();
         }
 
@@ -432,42 +657,36 @@ namespace SaveWaterEG
             _choiceLocked = false;
             _cards = new List<ChoiceCard>();
 
-            // rounded near-white frame, floating over the game scene (no painted background, no dark veil)
-            var card = UIFactory.Place(_overlay, "card", 0.06f, 0.05f, 0.94f, 0.95f);
-            var cardBg = card.gameObject.AddComponent<Image>();
-            cardBg.sprite = UIFactory.RoundedSprite(52);
-            cardBg.type = Image.Type.Sliced;
-            cardBg.color = new Color(1f, 1f, 1f, 0.97f);
+            // Same water-splash + level pill + wooden banner frame as Intro/Win/GameOver
+            var card = BuildSplashCardBase(0.05f, 0.04f, 0.95f, 0.92f, "وصلت! العطل: " + _level.faultName, new Color(0.05f, 0.22f, 0.50f), false);
 
-            // title: وصلت! العطل: ...
-            var tRt = UIFactory.Place(card, "t", 0.04f, 0.885f, 0.96f, 0.975f);
-            var t = UIFactory.Label(tRt, "x", "وصلت! العطل: " + _level.faultName, 60, new Color(0.88f, 0.26f, 0.05f));
-            t.fontStyle = FontStyle.Bold;
-
-            // question line over the pictures
-            var qRt = UIFactory.Place(card, "q", 0.04f, 0.80f, 0.96f, 0.885f);
+            // question line over the hero picture
+            var qRt = UIFactory.Place(card, "q", 0.06f, 0.745f, 0.94f, 0.825f);
             string q = string.IsNullOrEmpty(_level.question) ? "إزاي تصلحه؟ دوس على الصورة الصح:" : _level.question;
-            var ql = UIFactory.Label(qRt, "x", q, 40, new Color(0.12f, 0.22f, 0.38f));
+            var ql = UIFactory.Label(qRt, "x", q, 34, new Color(0.08f, 0.22f, 0.42f));
             ql.fontStyle = FontStyle.Bold;
+            ql.resizeTextForBestFit = true;
+            ql.resizeTextMinSize = 20;
+            ql.resizeTextMaxSize = 36;
 
             // hero picture of the fault
             var heroSprite = GameData.LoadSprite(_level.faultImage);
             if (heroSprite != null)
             {
-                var hRt = UIFactory.Place(card, "hero", 0.31f, 0.50f, 0.69f, 0.80f);
+                var hRt = UIFactory.Place(card, "hero", 0.30f, 0.495f, 0.70f, 0.742f);
                 var hImg = UIFactory.Img(hRt, "x", heroSprite, Color.white);
                 hImg.color = Color.white;
                 hImg.raycastTarget = false;
                 UIFactory.AddPopIn(hRt.gameObject);
             }
 
-            // explanation strip under the pictures
-            var explRt = UIFactory.Place(card, "expl", 0.03f, 0.008f, 0.97f, 0.125f);
-            _choiceExpl = UIFactory.Label(explRt, "x", "", 32, new Color(0.8f, 0.15f, 0.15f), TextAnchor.MiddleCenter);
+            // explanation strip under the choice cards (above the bottom water wave)
+            var explRt = UIFactory.Place(card, "expl", 0.04f, 0.068f, 0.96f, 0.148f);
+            _choiceExpl = UIFactory.Label(explRt, "x", "", 28, new Color(0.8f, 0.15f, 0.15f), TextAnchor.MiddleCenter);
             _choiceExpl.fontStyle = FontStyle.Bold;
             _choiceExpl.resizeTextForBestFit = true;
-            _choiceExpl.resizeTextMinSize = 20;
-            _choiceExpl.resizeTextMaxSize = 32;
+            _choiceExpl.resizeTextMinSize = 18;
+            _choiceExpl.resizeTextMaxSize = 28;
 
             // shuffle so the right answer is not always in the same slot
             var shuffled = new List<FixChoice>(_level.choices);
@@ -633,7 +852,7 @@ namespace SaveWaterEG
                 float x = x0 + i * (w + gap);
                 var rt = _cards[i].root;
                 rt.anchorMin = new Vector2(x, 0.155f);
-                rt.anchorMax = new Vector2(x + w, 0.495f);
+                rt.anchorMax = new Vector2(x + w, 0.480f);
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
             }
@@ -655,9 +874,14 @@ namespace SaveWaterEG
                 }
                 else
                 {
+                    waste = Mathf.Min(GameData.WasteLimit, waste + 3f);
                     _choiceExpl.color = new Color(0.8f, 0.15f, 0.15f);
-                    ArabicText.Set(_choiceExpl, StripEmoji(c.choice.explanation) + "\nجرّب اختيار تاني!");
+                    ArabicText.Set(_choiceExpl, StripEmoji(c.choice.explanation) + "\nالإجابة الغلط زودت الهدر 3 لتر!");
                 }
+            }
+            else if (!c.choice.correct)
+            {
+                waste = Mathf.Min(GameData.WasteLimit, waste + 3f);
             }
 
             PlayAnswerSound(c.choice.correct);
@@ -670,7 +894,14 @@ namespace SaveWaterEG
         {
             if (c.choice.correct) { Win(c.choice); return; }
 
-            // wrong answer: the card disappears and the other two choices stay
+            if (waste >= GameData.WasteLimit)
+            {
+                waste = GameData.WasteLimit;
+                GameOver();
+                return;
+            }
+
+            // wrong answer: the card disappears and the other choices stay
             if (_cards != null) _cards.Remove(c);
             if (c.root != null) Destroy(c.root.gameObject);
             LayoutChoiceCards();
@@ -746,63 +977,110 @@ namespace SaveWaterEG
 
         void BuildWinCard(FixChoice correct, int earned)
         {
-            var card = UIFactory.Place(_overlay, "card", 0.16f, 0.10f, 0.84f, 0.92f);
-            var cardBg = card.gameObject.AddComponent<Image>();
-            cardBg.sprite = UIFactory.RoundedSprite(44);
-            cardBg.type = Image.Type.Sliced;
-            cardBg.color = new Color(1f, 1f, 1f, 0.97f);
+            int role = Mathf.Clamp(GameManager.I.selectedCharacter, 0, GameManager.RoleCount - 1);
+            bool last = _level.level >= GameData.MaxLevels;
+            var artTex = LoadScreenArt(role, _level.level, "win");
 
-            var tRt = UIFactory.Place(card, "t", 0.05f, 0.885f, 0.95f, 0.965f);
-            var t = UIFactory.Label(tRt, "x", "برافو! صلحت العطل!", 50, new Color(0.09f, 0.56f, 0.24f));
-            t.fontStyle = FontStyle.Bold;
-            t.resizeTextForBestFit = true; t.resizeTextMinSize = 26; t.resizeTextMaxSize = 50;
-
-            var lineRt = UIFactory.Place(card, "line", 0.13f, 0.868f, 0.87f, 0.876f);
-            var line = lineRt.gameObject.AddComponent<Image>();
-            line.sprite = UIFactory.WhiteSprite();
-            line.color = new Color(0.70f, 0.85f, 0.76f, 0.9f);
-            line.raycastTarget = false;
-
-            var starRow = UIFactory.Place(card, "stars", 0.23f, 0.690f, 0.77f, 0.855f);
-            for (int i = 0; i < 3; i++)
+            if (artTex != null)
             {
-                var sr = UIFactory.Place(starRow, "s" + i, i / 3f + 0.03f, 0.05f, (i + 1) / 3f - 0.03f, 0.95f);
-                var si = sr.gameObject.AddComponent<Image>();
-                si.sprite = UIFactory.StarSprite(128);
-                si.preserveAspect = true;
-                si.raycastTarget = false;
-                si.color = i < earned ? new Color(1f, 0.77f, 0.08f) : new Color(0.85f, 0.88f, 0.92f);
+                var card = BuildFittedArtCard(artTex);
+
+                // 3 stars (earned = glossy golden star, unearned = soft gray star)
+                var starRow = UIFactory.Place(card, "stars", 0.360f, 0.560f, 0.640f, 0.695f);
+                for (int i = 0; i < 3; i++)
+                {
+                    var sr = UIFactory.Place(starRow, "s" + i, i / 3f + 0.03f, 0.04f, (i + 1) / 3f - 0.03f, 0.96f);
+                    var si = sr.gameObject.AddComponent<Image>();
+                    bool got = i < earned;
+                    si.sprite = got ? UIFactory.GlossyStarSprite(128) : UIFactory.PuffyStarMaskSprite(128);
+                    si.preserveAspect = true;
+                    si.raycastTarget = false;
+                    si.color = got ? Color.white : new Color(0.80f, 0.84f, 0.88f, 1f);
+                }
+
+                // Wasted liters value placed cleanly on the left side of the baked "المياه المهدورة:" pill
+                var wValRt = UIFactory.Place(card, "wval", 0.315f, 0.460f, 0.465f, 0.540f);
+                var wVal = UIFactory.Label(wValRt, "x", waste.ToString("0.0") + " لتر", 28, new Color(0.06f, 0.22f, 0.42f));
+                wVal.fontStyle = FontStyle.Bold;
+                wVal.resizeTextForBestFit = true; wVal.resizeTextMinSize = 16; wVal.resizeTextMaxSize = 30;
+                wVal.raycastTarget = false;
+
+                if (last)
+                {
+                    // Role 0 & 1 level 5 art already includes "... مجموع نجومك:"; fill in the number beside it.
+                    // Role 3 level 5 art omits that line, so render the full summary line cleanly.
+                    if (role == 0 || role == 1)
+                    {
+                        var totNumRt = UIFactory.Place(card, "totNum", 0.285f, 0.318f, 0.390f, 0.375f);
+                        var tnl = UIFactory.Label(totNumRt, "x", GameManager.I.TotalStars() + "/15", 24, new Color(0.60f, 0.38f, 0.05f));
+                        tnl.fontStyle = FontStyle.Bold;
+                        tnl.resizeTextForBestFit = true; tnl.resizeTextMinSize = 15; tnl.resizeTextMaxSize = 24;
+                    }
+                    else
+                    {
+                        var totRt = UIFactory.Place(card, "tot", 0.31f, 0.315f, 0.83f, 0.365f);
+                        var tl = UIFactory.Label(totRt, "x", "خلصت كل مستويات " + GameManager.CharacterNames[role] + "! مجموع نجومك: " + GameManager.I.TotalStars() + "/15", 22, new Color(0.60f, 0.38f, 0.05f));
+                        tl.fontStyle = FontStyle.Bold;
+                        tl.resizeTextForBestFit = true; tl.resizeTextMinSize = 14; tl.resizeTextMaxSize = 24;
+                    }
+                }
+
+                MakeResultButton(card, "n", last ? "من الأول" : "المستوى التالي", new Color(0.13f, 0.78f, 0.34f), 0, 0.340f, 0.468f, () =>
+                {
+                    if (last) { GameManager.I.currentLevel = 1; GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"); }
+                    else GameManager.I.NextLevelOrMenu();
+                }, 0.095f, 0.305f, 30);
+                MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.496f, 0.624f, () => GameManager.I.GoToMenu(), 0.095f, 0.305f, 30);
+                MakeResultButton(card, "r", "إعادة", new Color(0.66f, 0.28f, 0.98f), 2, 0.652f, 0.780f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.095f, 0.305f, 30);
+                UISoundManager.HookAllStatic();
+                return;
             }
 
-            var wChipRt = UIFactory.Place(card, "wchip", 0.19f, 0.585f, 0.81f, 0.665f);
+            // Fallback (Collector role) with matching splash + wooden banner design
+            var cardFb = BuildSplashCardBase(0.08f, 0.06f, 0.92f, 0.89f, "برافو! صلحت العطل!", new Color(0.05f, 0.24f, 0.52f), true);
+
+            var starRowFb = UIFactory.Place(cardFb, "stars", 0.34f, 0.64f, 0.72f, 0.80f);
+            for (int i = 0; i < 3; i++)
+            {
+                var sr = UIFactory.Place(starRowFb, "s" + i, i / 3f + 0.03f, 0.04f, (i + 1) / 3f - 0.03f, 0.96f);
+                var si = sr.gameObject.AddComponent<Image>();
+                bool got = i < earned;
+                si.sprite = got ? UIFactory.GlossyStarSprite(128) : UIFactory.PuffyStarMaskSprite(128);
+                si.preserveAspect = true;
+                si.raycastTarget = false;
+                si.color = got ? Color.white : new Color(0.80f, 0.84f, 0.88f, 1f);
+            }
+
+            var wChipRt = UIFactory.Place(cardFb, "wchip", 0.31f, 0.53f, 0.80f, 0.62f);
             var wChip = wChipRt.gameObject.AddComponent<Image>();
             wChip.sprite = UIFactory.RoundedSprite(24);
             wChip.type = Image.Type.Sliced;
-            wChip.color = new Color(0.91f, 0.95f, 1f, 1f);
+            wChip.color = new Color(0.68f, 0.89f, 0.98f, 0.92f);
             wChip.raycastTarget = false;
-            var wl = UIFactory.Label(wChipRt, "x", "المياه المهدورة: " + waste.ToString("0.0") + " لتر", 30, new Color(0.14f, 0.30f, 0.50f));
+            var wl = UIFactory.Label(wChipRt, "x", "المياه المهدورة: " + waste.ToString("0.0") + " لتر", 28, new Color(0.06f, 0.24f, 0.46f));
             wl.fontStyle = FontStyle.Bold;
-            wl.resizeTextForBestFit = true; wl.resizeTextMinSize = 18; wl.resizeTextMaxSize = 30;
+            wl.resizeTextForBestFit = true; wl.resizeTextMinSize = 16; wl.resizeTextMaxSize = 28;
 
-            var eRt = UIFactory.Place(card, "e", 0.07f, 0.475f, 0.93f, 0.565f);
-            var el = UIFactory.Label(eRt, "x", StripEmoji(correct.explanation), 27, new Color(0.20f, 0.30f, 0.45f));
-            el.resizeTextForBestFit = true; el.resizeTextMinSize = 17; el.resizeTextMaxSize = 27;
+            var eRt = UIFactory.Place(cardFb, "e", 0.29f, 0.41f, 0.92f, 0.51f);
+            var el = UIFactory.Label(eRt, "x", StripEmoji(correct.explanation), 24, new Color(0.10f, 0.24f, 0.42f));
+            el.fontStyle = FontStyle.Bold;
+            el.resizeTextForBestFit = true; el.resizeTextMinSize = 15; el.resizeTextMaxSize = 24;
 
-            bool last = _level.level >= GameData.MaxLevels;
             if (last)
             {
-                var totRt = UIFactory.Place(card, "tot", 0.07f, 0.435f, 0.93f, 0.470f);
-                var tl = UIFactory.Label(totRt, "x", "خلصت كل مستويات " + GameManager.CharacterNames[Mathf.Max(0, GameManager.I.selectedCharacter)] + "! مجموع نجومك: " + GameManager.I.TotalStars(), 24, new Color(0.60f, 0.38f, 0.05f));
-                tl.resizeTextForBestFit = true; tl.resizeTextMinSize = 15; tl.resizeTextMaxSize = 24;
+                var totRt = UIFactory.Place(cardFb, "tot", 0.30f, 0.35f, 0.90f, 0.40f);
+                var tl = UIFactory.Label(totRt, "x", "خلصت كل مستويات " + GameManager.CharacterNames[role] + "! مجموع نجومك: " + GameManager.I.TotalStars() + "/15", 22, new Color(0.60f, 0.38f, 0.05f));
+                tl.fontStyle = FontStyle.Bold;
+                tl.resizeTextForBestFit = true; tl.resizeTextMinSize = 14; tl.resizeTextMaxSize = 22;
             }
 
-            MakeResultButton(card, "n", last ? "من الأول" : "المستوى التالي", new Color(0.13f, 0.78f, 0.34f), 0, 0.125f, 0.325f, () =>
+            MakeResultButton(cardFb, "n", last ? "من الأول" : "المستوى التالي", new Color(0.13f, 0.78f, 0.34f), 0, 0.320f, 0.465f, () =>
             {
                 if (last) { GameManager.I.currentLevel = 1; GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"); }
                 else GameManager.I.NextLevelOrMenu();
-            }, 0.040f, 0.335f, 34);
-            MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.400f, 0.600f, () => GameManager.I.GoToMenu(), 0.040f, 0.335f, 34);
-            MakeResultButton(card, "r", "إعادة", new Color(0.66f, 0.28f, 0.98f), 2, 0.675f, 0.875f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.040f, 0.335f, 34);
+            }, 0.095f, 0.325f, 30);
+            MakeResultButton(cardFb, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.495f, 0.640f, () => GameManager.I.GoToMenu(), 0.095f, 0.325f, 30);
+            MakeResultButton(cardFb, "r", "إعادة", new Color(0.66f, 0.28f, 0.98f), 2, 0.670f, 0.815f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.095f, 0.325f, 30);
             UISoundManager.HookAllStatic();
         }
 
@@ -820,23 +1098,27 @@ namespace SaveWaterEG
 
         void BuildGameOverCard()
         {
-            var card = UIFactory.Place(_overlay, "card", 0.20f, 0.22f, 0.80f, 0.80f);
-            var cardBg = card.gameObject.AddComponent<Image>();
-            cardBg.sprite = UIFactory.RoundedSprite(44);
-            cardBg.type = Image.Type.Sliced;
-            cardBg.color = new Color(1f, 1f, 1f, 0.97f);
+            int role = Mathf.Clamp(GameManager.I.selectedCharacter, 0, GameManager.RoleCount - 1);
+            var artTex = LoadScreenArt(role, _level.level, "lose");
+            if (artTex != null)
+            {
+                var card = BuildFittedArtCard(artTex);
+                MakeResultButton(card, "r", "حاول تاني", new Color(0.13f, 0.78f, 0.34f), 2, 0.365f, 0.505f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.115f, 0.335f, 32);
+                MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.540f, 0.680f, () => GameManager.I.GoToMenu(), 0.115f, 0.335f, 32);
+                UISoundManager.HookAllStatic();
+                return;
+            }
 
-            var tRt = UIFactory.Place(card, "t", 0.05f, 0.800f, 0.95f, 0.950f);
-            var t = UIFactory.Label(tRt, "x", "انتهت اللعبة!", 48, new Color(0.85f, 0.22f, 0.15f));
-            t.fontStyle = FontStyle.Bold;
-            t.resizeTextForBestFit = true; t.resizeTextMinSize = 26; t.resizeTextMaxSize = 48;
+            // Fallback (Collector role) with matching splash + wooden banner design
+            var fallbackCard = BuildSplashCardBase(0.10f, 0.08f, 0.90f, 0.88f, "انتهت اللعبة!", new Color(0.78f, 0.14f, 0.10f), true);
 
-            var bRt = UIFactory.Place(card, "b", 0.07f, 0.520f, 0.93f, 0.760f);
-            var bl = UIFactory.Label(bRt, "x", "وصل هدر المياه 25 لتر قبل ما تصلح العطل.\nالمرة الجاية اتبع الأسهم أسرع!", 28, new Color(0.2f, 0.3f, 0.45f));
+            var bRt = UIFactory.Place(fallbackCard, "b", 0.30f, 0.44f, 0.91f, 0.74f);
+            var bl = UIFactory.Label(bRt, "x", "وصل هدر المياه 25 لتر قبل ما تصلح العطل.\nالمرة الجاية اتبع الأسهم أسرع!", 28, new Color(0.08f, 0.22f, 0.42f));
+            bl.fontStyle = FontStyle.Bold;
             bl.resizeTextForBestFit = true; bl.resizeTextMinSize = 18; bl.resizeTextMaxSize = 28;
 
-            MakeResultButton(card, "r", "حاول تاني", new Color(0.13f, 0.78f, 0.34f), 2, 0.180f, 0.340f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.050f, 0.344f, 34);
-            MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.660f, 0.820f, () => GameManager.I.GoToMenu(), 0.050f, 0.344f, 34);
+            MakeResultButton(fallbackCard, "r", "حاول تاني", new Color(0.13f, 0.78f, 0.34f), 2, 0.360f, 0.515f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.100f, 0.330f, 32);
+            MakeResultButton(fallbackCard, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.555f, 0.710f, () => GameManager.I.GoToMenu(), 0.100f, 0.330f, 32);
             UISoundManager.HookAllStatic();
         }
 
@@ -861,8 +1143,19 @@ namespace SaveWaterEG
 
             if (_wasteText != null)
             {
-                ArabicText.Set(_wasteText, "🚰 الهدر: " + waste.ToString("0.0") + " / 25 لتر");
-                _wasteText.color = waste > 18f ? new Color(1f, 0.4f, 0.3f) : Color.white;
+                ArabicText.Set(_wasteText, "الهدر: " + waste.ToString("0.0") + " / 25 لتر");
+                _wasteText.color = waste > 18f ? new Color(1f, 0.48f, 0.40f) : Color.white;
+            }
+            if (_wasteBarFill != null)
+            {
+                float ratio = Mathf.Clamp01(waste / GameData.WasteLimit);
+                var rt = _wasteBarFill.rectTransform;
+                rt.anchorMax = new Vector2(ratio, 1f);
+                _wasteBarFill.color = ratio > 0.72f
+                    ? new Color(0.96f, 0.24f, 0.20f, 1f)
+                    : ratio > 0.48f
+                        ? new Color(1.00f, 0.66f, 0.12f, 1f)
+                        : new Color(0.18f, 0.84f, 1f, 1f);
             }
             if (_titleText != null)
                 ArabicText.Set(_titleText, _level.title + "  |  " + GameManager.CharacterNames[Mathf.Max(0, GameManager.I.selectedCharacter)]);
@@ -1025,7 +1318,7 @@ namespace SaveWaterEG
             var rt = UIFactory.Sub(parent, name,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             rt.pivot = new Vector2(0.5f, 0f);
-            rt.sizeDelta = new Vector2(360f, 175f);
+            rt.sizeDelta = new Vector2(460f, 240f);
             var bg = rt.gameObject.AddComponent<Image>();
             bg.sprite = SpeechCloudSprite();
             bg.type = Image.Type.Simple;
@@ -1033,12 +1326,13 @@ namespace SaveWaterEG
             bg.color = bgTint;
             bg.raycastTarget = false;
 
-            var msgRt = UIFactory.Place(rt, "msg", 0.14f, 0.24f, 0.86f, 0.78f);
+            var msgRt = UIFactory.Place(rt, "msg", 0.18f, 0.31f, 0.82f, 0.72f);
             label = UIFactory.Label(msgRt, "t", msg, 22, textCol, TextAnchor.MiddleCenter);
             label.fontStyle = FontStyle.Bold;
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = 14;
             label.resizeTextMaxSize = 24;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
             label.raycastTarget = false;
 
             rt.gameObject.SetActive(false);
@@ -1167,22 +1461,60 @@ namespace SaveWaterEG
         }
     }
 
-    // Hold-to-sprint circular button (bottom-right) for touch and mouse.
-    public class SpeedHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+    // Tap-to-sprint circular button (bottom-right):
+    // 5 seconds active speed boost with a shrinking green outer ring,
+    // followed by a 10-second recharge cooldown before it can be used again.
+    public class SpeedHoldButton : MonoBehaviour, IPointerDownHandler
     {
-        static readonly Color IdleCol = new Color(0.10f, 0.55f, 0.95f, 0.90f);
-        static readonly Color HeldCol = new Color(1.00f, 0.58f, 0.08f, 0.96f);
+        const float ActiveDuration = 5.0f;
+        const float CooldownDuration = 10.0f;
+
+        static readonly Color IdleCol = new Color(0.10f, 0.55f, 0.95f, 0.92f);
+        static readonly Color ActiveCol = new Color(0.09f, 0.70f, 0.34f, 0.96f);
+        static readonly Color CooldownCol = new Color(0.34f, 0.44f, 0.56f, 0.85f);
+        static readonly Color GreenRingCol = new Color(0.16f, 0.94f, 0.38f, 1f);
+        static readonly Color RechargeRingCol = new Color(0.48f, 0.78f, 1.00f, 0.82f);
+
+        enum BoostState { Ready, Active, Cooldown }
+
+        BoostState _state = BoostState.Ready;
+        float _timer;
 
         Image _face;
+        Image _bolt;
+        Image _ringTrack;
+        Image _timerRing;
+        Text _lbl;
         RectTransform _rt;
 
         public static SpeedHoldButton Create(Transform canvasRoot)
         {
-            var slotRt = UIFactory.Place(canvasRoot, "SpeedSlot", 0.82f, 0.05f, 0.965f, 0.27f);
+            var slotRt = UIFactory.Place(canvasRoot, "SpeedSlot", 0.815f, 0.055f, 0.960f, 0.265f);
             var btnRt = UIFactory.Root(slotRt, "SpeedBtn");
             var fitter = btnRt.gameObject.AddComponent<AspectRatioFitter>();
             fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fitter.aspectRatio = 1f;
+
+            // Outer ring track & radial progress ring wrapping around the button
+            var ringSp = RadialRingSprite(160, 0.10f);
+            var trackRt = UIFactory.Sub(btnRt, "RingTrack", new Vector2(-0.11f, -0.11f), new Vector2(1.11f, 1.11f), Vector2.zero, Vector2.zero);
+            var trackImg = trackRt.gameObject.AddComponent<Image>();
+            trackImg.sprite = ringSp;
+            trackImg.color = new Color(0.04f, 0.14f, 0.28f, 0.45f);
+            trackImg.raycastTarget = false;
+            trackImg.gameObject.SetActive(false);
+
+            var timerRt = UIFactory.Sub(btnRt, "TimerRing", new Vector2(-0.11f, -0.11f), new Vector2(1.11f, 1.11f), Vector2.zero, Vector2.zero);
+            var timerImg = timerRt.gameObject.AddComponent<Image>();
+            timerImg.sprite = ringSp;
+            timerImg.type = Image.Type.Filled;
+            timerImg.fillMethod = Image.FillMethod.Radial360;
+            timerImg.fillOrigin = (int)Image.Origin360.Top;
+            timerImg.fillClockwise = true;
+            timerImg.fillAmount = 1f;
+            timerImg.color = GreenRingCol;
+            timerImg.raycastTarget = false;
+            timerImg.gameObject.SetActive(false);
 
             var face = UIFactory.Img(btnRt, "face", UIFactory.RoundedSprite(64, 128), IdleCol, false);
             face.type = Image.Type.Simple;
@@ -1193,7 +1525,7 @@ namespace SaveWaterEG
             ring.type = Image.Type.Simple;
             ring.raycastTarget = false;
 
-            var boltRt = UIFactory.Place(btnRt, "bolt", 0.28f, 0.42f, 0.72f, 0.84f);
+            var boltRt = UIFactory.Place(btnRt, "bolt", 0.28f, 0.44f, 0.72f, 0.85f);
             var bolt = boltRt.gameObject.AddComponent<Image>();
             bolt.sprite = BoltSprite();
             bolt.preserveAspect = true;
@@ -1210,9 +1542,48 @@ namespace SaveWaterEG
 
             var sb = btnRt.gameObject.AddComponent<SpeedHoldButton>();
             sb._face = face;
+            sb._bolt = bolt;
+            sb._ringTrack = trackImg;
+            sb._timerRing = timerImg;
+            sb._lbl = lbl;
             sb._rt = btnRt;
             PlayerController3D.SpeedButtonHeld = false;
+            PlayerController3D.SpeedControlledByTimer = true;
+            sb.ApplyReadyVisual();
             return sb;
+        }
+
+        static Sprite _ringSprite;
+        static Sprite RadialRingSprite(int size = 160, float thickness = 0.10f)
+        {
+            if (_ringSprite != null) return _ringSprite;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color32[size * size];
+
+            float outerR = 0.49f;
+            float innerR = outerR - thickness;
+            float aa = 1.5f / size;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float fx = (x + 0.5f) / size - 0.5f;
+                    float fy = (y + 0.5f) / size - 0.5f;
+                    float d = Mathf.Sqrt(fx * fx + fy * fy);
+                    float outerA = Mathf.Clamp01((outerR - d) / aa + 0.5f);
+                    float innerA = Mathf.Clamp01((d - innerR) / aa + 0.5f);
+                    float a = Mathf.Min(outerA, innerA);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            _ringSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _ringSprite.name = "SWG_SpeedTimerRing";
+            return _ringSprite;
         }
 
         static Sprite _boltSprite;
@@ -1270,16 +1641,85 @@ namespace SaveWaterEG
             return inside;
         }
 
-        void SetHeld(bool held)
+        void TryActivate()
         {
-            PlayerController3D.SpeedButtonHeld = held;
-            if (_face != null) _face.color = held ? HeldCol : IdleCol;
-            if (_rt != null) _rt.localScale = held ? Vector3.one * 0.92f : Vector3.one;
+            if (_state != BoostState.Ready) return;
+            _state = BoostState.Active;
+            _timer = ActiveDuration;
+            PlayerController3D.SpeedButtonHeld = true;
+            if (_ringTrack != null) _ringTrack.gameObject.SetActive(true);
+            if (_timerRing != null)
+            {
+                _timerRing.gameObject.SetActive(true);
+                _timerRing.color = GreenRingCol;
+                _timerRing.fillAmount = 1f;
+            }
+            if (_face != null) _face.color = ActiveCol;
+            if (_bolt != null) _bolt.color = Color.white;
+            if (_rt != null) _rt.localScale = Vector3.one * 1.05f;
         }
 
-        public void OnPointerDown(PointerEventData e) { SetHeld(true); }
-        public void OnPointerUp(PointerEventData e) { SetHeld(false); }
-        void OnDisable() { SetHeld(false); }
-        void OnApplicationFocus(bool hasFocus) { if (!hasFocus) SetHeld(false); }
+        void ApplyReadyVisual()
+        {
+            if (_ringTrack != null) _ringTrack.gameObject.SetActive(false);
+            if (_timerRing != null) _timerRing.gameObject.SetActive(false);
+            if (_face != null) _face.color = IdleCol;
+            if (_bolt != null) _bolt.color = Color.white;
+            if (_rt != null) _rt.localScale = Vector3.one;
+            if (_lbl != null) ArabicText.Set(_lbl, "سرعة");
+        }
+
+        void Update()
+        {
+            if (_state == BoostState.Ready)
+            {
+                if (Input.GetKeyDown(KeyCode.Space)) TryActivate();
+                return;
+            }
+
+            _timer -= Time.deltaTime;
+            if (_state == BoostState.Active)
+            {
+                if (_timer <= 0f)
+                {
+                    _state = BoostState.Cooldown;
+                    _timer = CooldownDuration;
+                    PlayerController3D.SpeedButtonHeld = false;
+                    if (_face != null) _face.color = CooldownCol;
+                    if (_bolt != null) _bolt.color = new Color(1f, 1f, 1f, 0.45f);
+                    if (_rt != null) _rt.localScale = Vector3.one * 0.94f;
+                    if (_timerRing != null)
+                    {
+                        _timerRing.color = RechargeRingCol;
+                        _timerRing.fillAmount = 0f;
+                    }
+                    if (_lbl != null) _lbl.text = Mathf.CeilToInt(_timer).ToString();
+                }
+                else
+                {
+                    if (_timerRing != null) _timerRing.fillAmount = Mathf.Clamp01(_timer / ActiveDuration);
+                    if (_lbl != null) _lbl.text = Mathf.CeilToInt(_timer).ToString();
+                }
+            }
+            else if (_state == BoostState.Cooldown)
+            {
+                if (_timer <= 0f)
+                {
+                    _state = BoostState.Ready;
+                    _timer = 0f;
+                    ApplyReadyVisual();
+                }
+                else
+                {
+                    if (_timerRing != null) _timerRing.fillAmount = 1f - Mathf.Clamp01(_timer / CooldownDuration);
+                    if (_lbl != null) _lbl.text = Mathf.CeilToInt(_timer).ToString();
+                }
+            }
+        }
+
+        public void OnPointerDown(PointerEventData e) { TryActivate(); }
+        void OnDisable() { PlayerController3D.SpeedButtonHeld = false; }
+        void OnDestroy() { PlayerController3D.SpeedButtonHeld = false; PlayerController3D.SpeedControlledByTimer = false; }
+        void OnApplicationFocus(bool hasFocus) { if (!hasFocus && _state != BoostState.Active) PlayerController3D.SpeedButtonHeld = false; }
     }
 }

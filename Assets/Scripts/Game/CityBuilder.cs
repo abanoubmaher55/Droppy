@@ -148,6 +148,7 @@ namespace SaveWaterEG
                 spots.Add(n.pos + new Vector3(0f, 0f, roadHalfW * 0.35f));
             }
             res.faultSpots = spots;
+            CityBillboards.SpawnForCity(res);
             Debug.Log("SaveWaterEG: bound gameplay to existing city '" + root.name + "' (" + res.graph.sizeX + "x" + res.graph.sizeZ + " roads, pitch=" + res.graph.pitch + ", bound=" + res.bound + ").");
             return res;
         }
@@ -208,6 +209,7 @@ namespace SaveWaterEG
                 spots.Add(n.pos + new Vector3(0, 0, RoadWidth * 0.25f));
             }
             res.faultSpots = spots;
+            CityBillboards.SpawnForCity(res);
             return res;
         }
 

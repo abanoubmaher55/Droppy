@@ -27,8 +27,16 @@ namespace SaveWaterEG
         RawImage _bar;
         float[] _scale = { 1, 1, 1, 1, 1 };
         float[] _target = { 1, 1, 1, 1, 1 };
-        Text[] _starTxt;
+        StarSlotRow[] _starSlots;
         RawImage _droppy;         // optional: shown only if droppy exists
+
+        struct StarSlotRow
+        {
+            public Image frame;
+            public Image inner;
+            public Image[] carved;
+            public Image[] earned;
+        }
         // Index of every texture under Resources/Art/levels_tab (any subfolder), plus a few fallback folders.
         // Names are matched case-insensitively and without extension, so level1_play works whether it sits in
         // levels_tab/, levels_tab/levels/, "Progress bar/" etc.
@@ -117,17 +125,59 @@ namespace SaveWaterEG
             back.gameObject.AddComponent<Button>().onClick.AddListener(() => { if (onBack != null) onBack(); else if (onHome != null) onHome(); });
             back.gameObject.AddComponent<MenuButtonFX>().phase = 0.5f;
 
-            // star counter (drawn in code until you have art): "done/5"
-            var wood = new Color(0.80f, 0.45f, 0.14f);
-            var scRt = UIFactory.Place(_stage, "StarCounter", 0.825f, 0.875f, 0.975f, 0.965f);
-            UIFactory.Panel(scRt, "bg", wood);
-            _drawnCounter = scRt;
-            var scTitle = UIFactory.Place(scRt, "txtHolder", 0.30f, 0, 1f, 1f);
-            _counter = UIFactory.Label(scTitle, "t", "0/5", 44, Color.white);
-            _counter.fontStyle = FontStyle.Bold;
-            // his counter art (star_0..star_5, 400x171 ratio) covers the drawn one when present
-            _counterImg = Pic(_stage, "StarCounterImg", LoadOpt("star_0"), 0.815f, 0.86f, 0.975f, 0.974f, false);
-            _counterImg.gameObject.SetActive(_counterImg.texture != null);
+            // Star counter: keep the exact star_0 wooden badge look, patch over "0/5" with clean
+            // wood grain from the same texture, and display totalStars/15 on top.
+            var starArt = LoadOpt("star_0");
+            if (starArt != null)
+            {
+                _counterImg = Pic(_stage, "StarCounterImg", starArt, 0.815f, 0.86f, 0.975f, 0.974f, false);
+                var coverRt = UIFactory.Place(_counterImg.transform, "WoodCover", 0.435f, 0.22f, 0.860f, 0.78f);
+                var cover = coverRt.gameObject.AddComponent<RawImage>();
+                cover.texture = starArt;
+                cover.uvRect = new Rect(0.418f, 0.22f, 0.022f, 0.56f);
+                cover.color = Color.white;
+                cover.raycastTarget = false;
+
+                var numRt = UIFactory.Place(_counterImg.transform, "Num", 0.435f, 0.21f, 0.860f, 0.79f);
+                _counter = UIFactory.Label(numRt, "t", "0/15", 44, new Color(0.32f, 0.14f, 0.03f, 1f));
+                _counter.fontStyle = FontStyle.Bold;
+                _counter.resizeTextForBestFit = true;
+                _counter.resizeTextMinSize = 20;
+                _counter.resizeTextMaxSize = 46;
+                _counter.raycastTarget = false;
+            }
+            else
+            {
+                var wood = new Color(0.85f, 0.56f, 0.24f, 0.98f);
+                var scRt = UIFactory.Place(_stage, "StarCounter", 0.815f, 0.865f, 0.975f, 0.968f);
+                var scBg = scRt.gameObject.AddComponent<Image>();
+                scBg.sprite = UIFactory.RoundedSprite(24);
+                scBg.type = Image.Type.Sliced;
+                scBg.color = wood;
+                scBg.raycastTarget = false;
+
+                var scRim = UIFactory.Root(scRt, "rim").gameObject.AddComponent<Image>();
+                scRim.sprite = UIFactory.RoundedBorderSprite(24, 3);
+                scRim.type = Image.Type.Sliced;
+                scRim.color = new Color(0.34f, 0.16f, 0.04f, 1f);
+                scRim.raycastTarget = false;
+
+                var scIconRt = UIFactory.Place(scRt, "starIcon", 0.06f, 0.14f, 0.34f, 0.86f);
+                var scIcon = scIconRt.gameObject.AddComponent<Image>();
+                scIcon.sprite = UIFactory.GlossyStarSprite(128);
+                scIcon.preserveAspect = true;
+                scIcon.color = Color.white;
+                scIcon.raycastTarget = false;
+
+                _drawnCounter = scRt;
+                var scTitle = UIFactory.Place(scRt, "txtHolder", 0.34f, 0.08f, 0.94f, 0.92f);
+                _counter = UIFactory.Label(scTitle, "t", "0/15", 42, new Color(0.32f, 0.14f, 0.03f, 1f));
+                _counter.fontStyle = FontStyle.Bold;
+                _counter.resizeTextForBestFit = true;
+                _counter.resizeTextMinSize = 20;
+                _counter.resizeTextMaxSize = 42;
+                _counter.raycastTarget = false;
+            }
 
             // progress bar (image is 2986x1280, content is centred)
             _bar = Pic(_stage, "Progress", null, 0.245f, 0.51f, 0.755f, 0.90f, false);
@@ -152,14 +202,10 @@ namespace SaveWaterEG
                 _cards[i] = card;
             }
 
-            // stars earned under each finished level (1..3, from GameManager.stars)
-            _starTxt = new Text[LevelCount];
+            // Engraved star slot plaque under each level card (3 carved star sockets + gold earned stars)
+            _starSlots = new StarSlotRow[LevelCount];
             for (int i = 0; i < LevelCount; i++)
-            {
-                var sr = UIFactory.Place(_stage, "StarsTxt" + i, CardX(i) - 0.07f, 0.2f, CardX(i) + 0.07f, 0.285f);
-                _starTxt[i] = UIFactory.Label(sr, "t", "", 34, new Color(1f, 0.8f, 0.1f));
-                _starTxt[i].raycastTarget = false;
-            }
+                _starSlots[i] = BuildStarSlotRow(_stage, i);
 
             // Droppy on the left (Art/levels_tab/droppy or Art/main_menu/droppy), skipped if missing
             var dt = LoadOpt("droppy");
@@ -172,6 +218,95 @@ namespace SaveWaterEG
 
         static float CardX(int i) { return 0.28f + i * 0.154f; }
         static float CardH(int i) { return 0.36f * (1f - 0.04f * i); }
+
+        static StarSlotRow BuildStarSlotRow(Transform parent, int index)
+        {
+            float cx = CardX(index);
+            var plaqueRt = UIFactory.Place(parent, "StarSlot" + (index + 1), cx - 0.066f, 0.204f, cx + 0.066f, 0.284f);
+
+            // Dark-brown pill outline matching star_0..5 badge art (#58280C)
+            var frame = plaqueRt.gameObject.AddComponent<Image>();
+            frame.sprite = UIFactory.RoundedSprite(26);
+            frame.type = Image.Type.Sliced;
+            frame.color = new Color(0.35f, 0.16f, 0.05f, 1f);
+            frame.raycastTarget = false;
+
+            // Warm honey-wood body matching star_0..5 badge art
+            var innerRt = UIFactory.Sub(plaqueRt, "Inner", Vector2.zero, Vector2.one, new Vector2(4f, 4f), new Vector2(-4f, -4f));
+            var inner = innerRt.gameObject.AddComponent<Image>();
+            inner.sprite = UIFactory.RoundedSprite(22);
+            inner.type = Image.Type.Sliced;
+            inner.color = new Color(0.90f, 0.60f, 0.27f, 1f);
+            inner.raycastTarget = false;
+
+            // Subtle top highlight rim like the top of star_0..5
+            var rimRt = UIFactory.Place(innerRt, "Shine", 0.06f, 0.72f, 0.94f, 0.92f);
+            var rim = rimRt.gameObject.AddComponent<Image>();
+            rim.sprite = UIFactory.RoundedSprite(10);
+            rim.type = Image.Type.Sliced;
+            rim.color = new Color(1f, 0.91f, 0.70f, 0.42f);
+            rim.raycastTarget = false;
+
+            var maskSp = UIFactory.PuffyStarMaskSprite(128);
+            var glossySp = UIFactory.GlossyStarSprite(128);
+            var row = new StarSlotRow
+            {
+                frame = frame,
+                inner = inner,
+                carved = new Image[3],
+                earned = new Image[3]
+            };
+
+            for (int k = 0; k < 3; k++)
+            {
+                float x0 = 0.05f + k * 0.30f;
+                float x1 = x0 + 0.30f;
+                float y0 = k == 1 ? 0.08f : 0.12f;
+                float y1 = k == 1 ? 0.96f : 0.88f;
+                var cell = UIFactory.Place(innerRt, "S" + k, x0, y0, x1, y1);
+
+                // Engraved bevel edge
+                var bevelRt = UIFactory.Sub(cell, "Bevel", Vector2.zero, Vector2.one, new Vector2(1.5f, -1.5f), new Vector2(1.5f, -1.5f));
+                var bevel = bevelRt.gameObject.AddComponent<Image>();
+                bevel.sprite = maskSp;
+                bevel.preserveAspect = true;
+                bevel.color = new Color(1f, 0.88f, 0.62f, 0.32f);
+                bevel.raycastTarget = false;
+
+                // Carved hollow star socket matching the puffy star silhouette
+                var carved = UIFactory.Img(cell, "Carved", maskSp, new Color(0.32f, 0.15f, 0.05f, 0.88f), true);
+                carved.raycastTarget = false;
+                row.carved[k] = carved;
+
+                // Earned puffy golden star matching the top-right badge star
+                var fillRt = UIFactory.Sub(cell, "Fill", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                var fill = fillRt.gameObject.AddComponent<Image>();
+                fill.sprite = glossySp;
+                fill.preserveAspect = true;
+                fill.color = Color.white;
+                fill.raycastTarget = false;
+                fill.gameObject.SetActive(false);
+                row.earned[k] = fill;
+            }
+            return row;
+        }
+
+        static void ApplyStarSlotRow(StarSlotRow row, int earnedCount, bool unlocked)
+        {
+            if (row.frame != null)
+                row.frame.color = unlocked ? new Color(0.35f, 0.16f, 0.05f, 1f) : new Color(0.32f, 0.22f, 0.14f, 0.78f);
+            if (row.inner != null)
+                row.inner.color = unlocked ? new Color(0.90f, 0.60f, 0.27f, 1f) : new Color(0.62f, 0.48f, 0.34f, 0.82f);
+
+            for (int k = 0; k < 3; k++)
+            {
+                bool got = k < earnedCount;
+                if (row.carved != null && row.carved[k] != null)
+                    row.carved[k].color = unlocked ? new Color(0.32f, 0.15f, 0.05f, 0.88f) : new Color(0.28f, 0.19f, 0.11f, 0.72f);
+                if (row.earned != null && row.earned[k] != null)
+                    row.earned[k].gameObject.SetActive(got);
+            }
+        }
         Text _counter;
         RawImage _counterImg;
         RectTransform _drawnCounter;
@@ -226,33 +361,20 @@ namespace SaveWaterEG
             if (_cards == null || _bar == null) return;
             for (int q = 0; q < LevelCount; q++) _artName[q] = null;
             int done = Done;
-            if (_counter != null) _counter.text = done + "/" + LevelCount;
-            if (_counterImg != null)
-            {
-                var ct = LoadOpt("star_" + done);
-                if (ct != null && _drawnCounter != null)
-                {
-                    _counterImg.texture = ct;
-                    _counterImg.gameObject.SetActive(true);
-                    _drawnCounter.gameObject.SetActive(false);
-                }
-                else if (_drawnCounter != null)
-                {
-                    _counterImg.gameObject.SetActive(false);
-                    _drawnCounter.gameObject.SetActive(true);
-                }
-            }
+            int totalStars = 0;
+            for (int i = 1; i <= LevelCount; i++) totalStars += Mathf.Clamp(StarsOf(i), 0, 3);
+            if (_counter != null) _counter.text = totalStars + "/" + (LevelCount * 3);
+            if (_drawnCounter != null) _drawnCounter.gameObject.SetActive(true);
             for (int i = 0; i < LevelCount; i++)
             {
                 if (_cards[i] != null) ApplyArt(i, Done < LevelCount ? Done : -1);
                 
             }
-            if (_starTxt != null)
+            if (_starSlots != null)
+            {
                 for (int i = 0; i < LevelCount; i++)
-                {
-                    int got = Mathf.Clamp(StarsOf(i + 1), 0, 3);
-                    if (_starTxt[i] != null) _starTxt[i].text = got > 0 ? new string('\u2B50', got) : "";
-                }
+                    ApplyStarSlotRow(_starSlots[i], Mathf.Clamp(StarsOf(i + 1), 0, 3), Unlocked(i + 1));
+            }
             _bar.texture = Load("Progress_" + (done * 20) + "%");
             _bar.color = _bar.texture != null ? Color.white : new Color(1, 1, 1, 0);
         }

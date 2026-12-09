@@ -151,6 +151,8 @@ namespace SaveWaterEG
 
         static readonly System.Collections.Generic.Dictionary<int, Sprite> _glossCache = new System.Collections.Generic.Dictionary<int, Sprite>();
         static Sprite _starSprite;
+        static Sprite _glossyStarSprite;
+        static Sprite _puffyStarMaskSprite;
         static Sprite _dropSprite;
         static readonly System.Collections.Generic.Dictionary<int, Sprite> _iconCache = new System.Collections.Generic.Dictionary<int, Sprite>();
 
@@ -285,6 +287,127 @@ namespace SaveWaterEG
             _starSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
             _starSprite.name = "SWG_Star";
             return _starSprite;
+        }
+
+        // Puffy rounded cartoon star matching the star_0..5 badge art (pointing UP).
+        public static Sprite GlossyStarSprite(int size = 128)
+        {
+            if (_glossyStarSprite != null) return _glossyStarSprite;
+            _glossyStarSprite = BuildPuffyStar(size, true);
+            _glossyStarSprite.name = "SWG_GlossyStar";
+            return _glossyStarSprite;
+        }
+
+        // Solid white mask of the exact same puffy rounded star (for carved sockets).
+        public static Sprite PuffyStarMaskSprite(int size = 128)
+        {
+            if (_puffyStarMaskSprite != null) return _puffyStarMaskSprite;
+            _puffyStarMaskSprite = BuildPuffyStar(size, false);
+            _puffyStarMaskSprite.name = "SWG_PuffyStarMask";
+            return _puffyStarMaskSprite;
+        }
+
+        static Sprite BuildPuffyStar(int size, bool fullColor)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color32[size * size];
+
+            // Upright 5-point star in normalized 0..1 space (y=1 is top)
+            var pts = new Vector2[10];
+            float R = 0.35f, r = 0.21f;
+            for (int i = 0; i < 10; i++)
+            {
+                float ang = Mathf.PI / 2f + i * Mathf.PI / 5f;
+                float rad = (i % 2 == 0) ? R : r;
+                pts[i] = new Vector2(0.50f + Mathf.Cos(ang) * rad, 0.485f + Mathf.Sin(ang) * rad);
+            }
+
+            const float roundR = 0.048f;
+            const float rimW = 0.048f;
+            const float aa = 0.012f;
+            Color outlineCol = new Color(0.34f, 0.16f, 0.04f, 1f);
+            Color goldTop = new Color(1.00f, 0.94f, 0.22f, 1f);
+            Color goldMid = new Color(1.00f, 0.80f, 0.08f, 1f);
+            Color goldBot = new Color(0.95f, 0.58f, 0.03f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float fx = (x + 0.5f) / size;
+                    float fy = (y + 0.5f) / size;
+                    float sd = PolySignedDist(new Vector2(fx, fy), pts) - roundR;
+
+                    if (!fullColor)
+                    {
+                        float a = Mathf.Clamp01((-sd + rimW + aa * 0.5f) / aa);
+                        px[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                        continue;
+                    }
+
+                    float outerA = Mathf.Clamp01((rimW - sd + aa * 0.5f) / aa);
+                    if (outerA <= 0.001f)
+                    {
+                        px[y * size + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    // Smooth inner transition between gold fill and brown outline
+                    float innerK = Mathf.Clamp01((-sd + aa * 0.5f) / aa);
+                    float ty = Mathf.Clamp01((fy - 0.16f) / 0.68f);
+                    Color fill = ty > 0.45f
+                        ? Color.Lerp(goldMid, goldTop, (ty - 0.45f) / 0.55f)
+                        : Color.Lerp(goldBot, goldMid, ty / 0.45f);
+
+                    // Subtle inner orange rim shading for 3D puffiness
+                    float puff = Mathf.Clamp01(-sd / 0.06f);
+                    fill = Color.Lerp(goldBot, fill, puff);
+
+                    // Glossy white highlights on top tip and upper-left lobe
+                    float h1 = GlossBlob(fx, fy, 0.48f, 0.72f, 0.032f, 0.070f, -0.35f);
+                    float h2 = GlossBlob(fx, fy, 0.30f, 0.57f, 0.065f, 0.026f, -0.15f);
+                    float shine = Mathf.Clamp01(Mathf.Max(h1, h2)) * 0.88f * puff;
+                    fill = Color.Lerp(fill, Color.white, shine);
+
+                    Color c = Color.Lerp(outlineCol, fill, innerK);
+                    px[y * size + x] = new Color32(
+                        (byte)(Mathf.Clamp01(c.r) * 255f),
+                        (byte)(Mathf.Clamp01(c.g) * 255f),
+                        (byte)(Mathf.Clamp01(c.b) * 255f),
+                        (byte)(Mathf.Clamp01(outerA) * 255f));
+                }
+            }
+
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static float GlossBlob(float x, float y, float cx, float cy, float rx, float ry, float ang)
+        {
+            float dx = x - cx, dy = y - cy;
+            float ca = Mathf.Cos(ang), sa = Mathf.Sin(ang);
+            float u = (dx * ca - dy * sa) / rx;
+            float v = (dx * sa + dy * ca) / ry;
+            float d = Mathf.Sqrt(u * u + v * v);
+            return Mathf.Clamp01((1f - d) / 0.25f);
+        }
+
+        static float PolySignedDist(Vector2 p, Vector2[] poly)
+        {
+            float d2 = float.MaxValue;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                Vector2 e = poly[j] - poly[i];
+                Vector2 w = p - poly[i];
+                float proj = Mathf.Clamp01(Vector2.Dot(w, e) / Mathf.Max(1e-7f, Vector2.Dot(e, e)));
+                Vector2 b = w - e * proj;
+                d2 = Mathf.Min(d2, Vector2.Dot(b, b));
+            }
+            float d = Mathf.Sqrt(d2);
+            return InsidePolygon(p, poly) ? -d : d;
         }
 
         static bool InsidePolygon(Vector2 p, Vector2[] poly)
