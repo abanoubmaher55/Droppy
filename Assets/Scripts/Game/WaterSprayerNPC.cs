@@ -33,6 +33,20 @@ namespace SaveWaterEG
             return npc;
         }
 
+        // Turns a pedestrian that is already walking in the city into a water-waster:
+        // hangs the hose, the spray, the puddle and the attention ring on that object.
+        // No new character is created, and the walker keeps its own look.
+        public static WaterSprayerNPC Attach(Transform host)
+        {
+            if (host == null) return null;
+            var npc = host.GetComponent<WaterSprayerNPC>();
+            if (npc != null) return npc;
+            npc = host.gameObject.AddComponent<WaterSprayerNPC>();
+            npc.BuildHoseAndSpray();
+            npc.BuildPuddleAndRing();
+            return npc;
+        }
+
         void BuildVisual(int seed)
         {
             var rng = new System.Random(seed);

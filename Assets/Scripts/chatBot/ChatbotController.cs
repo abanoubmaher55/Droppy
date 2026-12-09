@@ -59,7 +59,7 @@ namespace SaveWaterEG
             closeBtn.onClick.AddListener(() => { if (OnClose != null) OnClose(); });
 
             // scroll area
-            var scrollRt = Ref(root, "Scroll", 56f, 172f, 1228f, 545f);
+            var scrollRt = Ref(root, "Scroll", 56f, 192f, 1228f, 545f);
             _scroll = scrollRt.gameObject.AddComponent<ScrollRect>();
             var viewport = UIFactory.Root(scrollRt, "Viewport");
             var mask = viewport.gameObject.AddComponent<Image>();
@@ -80,18 +80,27 @@ namespace SaveWaterEG
             _scroll.inertia = true;
             _scroll.decelerationRate = 0.3f;      // higher = longer glide after a flick (default 0.135)
 
-            // The mascot's left fist is painted into the panel picture, and the message list is built after the
-            // panel, so the part of the fist that hangs over the message area was covered by the first message
-            // (and by the bot avatar). Draw that piece again here, after the list, so the hand stays in front of
-            // the messages. The sprite is cut from chat_panel.png, so its pixels match the panel exactly and
-            // nothing else moves: the rect is the same 1280x699 reference space as the panel.
-            var handSp = Resources.Load<Sprite>(P + "droppy_hand_overlay");
-            if (handSp != null)
+            // The mascot's left fist is painted into the panel picture. The message list is built after the panel,
+            // so anything scrolled under the fist drew over it. Fix: (1) the list now starts below the fist (see
+            // "Scroll" rect, top = 192), and (2) as a safety net the fist's region of chat_panel is drawn again
+            // AFTER the list. It is the panel picture itself, clipped to a small rect, so it matches pixel for pixel:
+            // no cut-out sprite, no seam, no second hand.
+            var panelSp = Resources.Load<Sprite>(P + "chat_panel");
+            if (panelSp != null)
             {
-                var handRt = Ref(root, "DroppyHand", 66f, 134f, 152f, 191f);
-                var handImg = handRt.gameObject.AddComponent<Image>();
-                handImg.sprite = handSp;
-                handImg.raycastTarget = false;
+                const float mx0 = 60f, my0 = 128f, mx1 = 160f, my1 = 192f;
+                var maskRt = Ref(root, "DroppyHandMask", mx0, my0, mx1, my1);
+                maskRt.gameObject.AddComponent<RectMask2D>();
+                var go = new GameObject("DroppyHandPanel", typeof(RectTransform));
+                var pr = (RectTransform)go.transform;
+                pr.SetParent(maskRt, false);
+                float w = mx1 - mx0, h = my1 - my0;
+                // child = the whole 1280x699 panel, positioned so its fist lines up with the real one
+                pr.anchorMin = new Vector2(-mx0 / w, 1f - (RefH - my0) / h);
+                pr.anchorMax = new Vector2((RefW - mx0) / w, 1f + my0 / h);
+                pr.offsetMin = Vector2.zero; pr.offsetMax = Vector2.zero;
+                var pi = go.AddComponent<Image>();
+                pi.sprite = panelSp; pi.raycastTarget = false;
             }
 
             // input row (send button on the left, white input box on the right, like the mockup)

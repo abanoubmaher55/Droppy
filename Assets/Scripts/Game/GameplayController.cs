@@ -54,16 +54,12 @@ namespace SaveWaterEG
         Vector3 _prevPlayerPos;
         bool _hasPrevPos;
 
-        // Engineer level 3 roadside water-sprayer encounter
-        WaterSprayerNPC _sprayer;
-        float _wasteRateMultiplier = 1f;
-        RectTransform _interactBtn;
-        RectTransform _adviceCloud;
-        RectTransform _praiseCloud;
-        RectTransform _tipCloud;   // water-saving tip above the sprayer NPC
-        float _adviceTimer;
-        float _praiseDelay;
-        float _praiseTimer;
+        // Side missions (roadside water-waster encounters). All the spawning, the UI and
+        // the interaction live in SideMissionDirector; this controller only hands it the
+        // scene references and reads back its waste-rate multiplier.
+        SideMissionDirector _sideMissions;
+        public float sideMissionRateMultiplier = 1f;
+        Transform _hudCanvas;
 
         void Start()
         {
@@ -76,10 +72,10 @@ namespace SaveWaterEG
             BuildCamera();
             BuildPlayer(role);
             BuildFault(idx);
-            BuildSprayer(role);
+            BuildHud();
             int npcCount = _city.graph.nodes.Count > 25 ? 42 : 20;
             BuildNpcs(npcCount, 555 + idx);
-            BuildHud();
+            BuildSideMissions();
             ShowIntro();
         }
 
@@ -173,30 +169,9 @@ namespace SaveWaterEG
             _guide.SetGoal(_faultPos);
         }
 
-        void BuildSprayer(int role)
+        void BuildSideMissions()
         {
-            // Only Engineer (role 3), level 3
-            if (role != 3 || _level == null || _level.level != 3) return;
-            var from = _city.graph.Nearest(_city.spawn);
-            var to = _city.graph.Nearest(_faultPos);
-            var path = _city.graph.Path(from, to);
-            if (path == null || path.Count < 2) return;
-
-            int segIdx = Mathf.Clamp(path.Count / 2 - 1, 0, path.Count - 2);
-            Vector3 a = path[segIdx].pos;
-            Vector3 b = path[segIdx + 1].pos;
-            Vector3 segDir = b - a;
-            segDir.y = 0f;
-            if (segDir.sqrMagnitude < 0.01f) segDir = Vector3.forward;
-            segDir.Normalize();
-
-            Vector3 right = Vector3.Cross(Vector3.up, segDir).normalized;
-            float sideOffset = _city.roadHalfWidth + 1.2f;
-            Vector3 pos = Vector3.Lerp(a, b, 0.5f) + right * sideOffset;
-            pos.y = _city.sidewalkY;
-
-            // Face toward the street so the spray goes across the edge of the road
-            _sprayer = WaterSprayerNPC.Create(pos, -right, _city.root, 303);
+            _sideMissions = SideMissionDirector.Create(this, _city, _faultPos, _player, _droppy, _level, _hudCanvas, _mainCam);
         }
 
         void BuildNpcs(int count, int seed)
@@ -208,10 +183,9 @@ namespace SaveWaterEG
             for (int i = 0; i < maxAttempts && spawned < count; i++)
             {
                 var start = _city.graph.nodes[rng.Next(_city.graph.nodes.Count)];
-                // don't start an NPC on top of the fault, the player, or the sprayer
+                // don't start an NPC on top of the fault or the player
                 if ((start.pos - _faultPos).sqrMagnitude < 25f) continue;
                 if ((start.pos - _city.spawn).sqrMagnitude < 25f) continue;
-                if (_sprayer != null && (start.pos - _sprayer.transform.position).sqrMagnitude < 25f) continue;
                 NpcWalker.Spawn(_city.graph, start, rng, sidewalkOffset, _city.sidewalkY);
                 spawned++;
             }
@@ -223,6 +197,7 @@ namespace SaveWaterEG
         {
             UIFactory.EnsureEventSystem();
             var canvas = UIFactory.EnsureCanvas("GameHud");
+            _hudCanvas = canvas.transform;
             canvas.gameObject.AddComponent<UISoundManager>();
 
             // answer feedback sounds (optional: the game works fine without them)
@@ -294,45 +269,11 @@ namespace SaveWaterEG
                 "أنت ماشي عكس الاتجاه!\nامشي ورا الأسهم",
                 new Color(0.82f, 0.14f, 0.08f), Color.white, out _wrongWayText);
 
-            // Engineer advice cloud (tracks above player head after interacting with sprayer)
-            _adviceCloud = MakeSpeechCloud(canvas.transform, "AdviceCloud",
-                "وفر المياه!\nرش الشارع بيهدر مياه كتير!",
-                new Color(0.06f, 0.42f, 0.72f), new Color(0.96f, 0.99f, 1f), out _);
-
-            // Droppy praise cloud (tracks above Droppy3D after advising sprayer)
-            _praiseCloud = MakeSpeechCloud(canvas.transform, "PraiseCloud",
-                "عاش! وفرت 3 لترات\nومعدل الهدر قل 30%!",
-                new Color(0.06f, 0.56f, 0.24f), new Color(0.95f, 1f, 0.96f), out _);
-
-            // Water-saving tip cloud above the sprayer NPC, shown when the player gets close
-            if (_sprayer != null)
-                _tipCloud = MakeTipCloud(canvas.transform,
-                    "نصيحة: الخرطوم بيهدر مياه كتير!\nاقرب منها واضغط تفاعل");
-
             // joystick (bottom-left)
             JoystickUI.Create(canvas.transform);
 
             // speed hold button (bottom-right)
             SpeedHoldButton.Create(canvas.transform);
-
-            // interact button above speed button (Engineer level 3 roadside sprayer)
-            _interactBtn = UIFactory.Place(canvas.transform, "InteractBtn", 0.80f, 0.295f, 0.975f, 0.405f);
-            var intFace = _interactBtn.gameObject.AddComponent<Image>();
-            intFace.sprite = UIFactory.GlossyButtonSprite(new Color(0.11f, 0.74f, 0.34f));
-            intFace.type = Image.Type.Simple;
-            intFace.color = Color.white;
-            var intBtn = _interactBtn.gameObject.AddComponent<Button>();
-            intBtn.targetGraphic = intFace;
-            intBtn.transition = Selectable.Transition.None;
-            intBtn.onClick.AddListener(OnInteractSprayer);
-            var intLbl = UIFactory.Label(_interactBtn, "t", "تفاعل", 30, Color.white, TextAnchor.MiddleCenter);
-            intLbl.fontStyle = FontStyle.Bold;
-            intLbl.resizeTextForBestFit = true;
-            intLbl.resizeTextMinSize = 18;
-            intLbl.resizeTextMaxSize = 30;
-            intLbl.raycastTarget = false;
-            _interactBtn.gameObject.AddComponent<ButtonHover>().hoverScale = 1.08f;
-            _interactBtn.gameObject.SetActive(false);
 
             var ov = UIFactory.Root(canvas.transform, "Overlay");
             _overlay = ov;
@@ -475,13 +416,8 @@ namespace SaveWaterEG
         void HideHudPopups()
         {
             _wrongWayTimer = 0f;
-            _adviceTimer = 0f;
-            _praiseDelay = 0f;
-            _praiseTimer = 0f;
             if (_warnPanel != null) _warnPanel.gameObject.SetActive(false);
-            if (_adviceCloud != null) _adviceCloud.gameObject.SetActive(false);
-            if (_praiseCloud != null) _praiseCloud.gameObject.SetActive(false);
-            if (_interactBtn != null) _interactBtn.gameObject.SetActive(false);
+            if (_sideMissions != null) _sideMissions.HidePopups();
         }
 
         void ShowChoices()
@@ -912,29 +848,11 @@ namespace SaveWaterEG
 
             if (running && !over && _player != null)
             {
-                waste += _level.wastePerSecond * _city.wasteScale * _wasteRateMultiplier * Time.deltaTime;
+                waste += _level.wastePerSecond * _city.wasteScale * sideMissionRateMultiplier * Time.deltaTime;
                 if (waste >= GameData.WasteLimit) { waste = GameData.WasteLimit; GameOver(); }
 
                 _arrowTimer -= Time.deltaTime;
                 if (_arrowTimer <= 0f) { _arrowTimer = 0.5f; RefreshArrows(); CheckWrongWay(); }
-
-                if (_sprayer != null && !_sprayer.interacted && _interactBtn != null)
-                {
-                    Vector3 d = _player.position - _sprayer.transform.position;
-                    d.y = 0f;
-                    float dist = d.magnitude;
-                    bool near = _interactBtn.gameObject.activeSelf ? dist <= 6.2f : dist <= 5.5f;
-                    if (_interactBtn.gameObject.activeSelf != near)
-                        _interactBtn.gameObject.SetActive(near);
-                    // tip cloud: shows as soon as the player gets close, before the interact button range
-                    bool nearTip = dist <= 9f;
-                    if (_tipCloud != null && _tipCloud.gameObject.activeSelf != nearTip)
-                        _tipCloud.gameObject.SetActive(nearTip);
-                    if (nearTip) TrackCloud(_tipCloud, _sprayer.transform, 2.35f, 0.5f, 0.62f);
-
-                    if (near && Input.GetKeyDown(KeyCode.E))
-                        OnInteractSprayer();
-                }
 
                 Vector3 flat = _player.position - _faultPos; flat.y = 0;
                 if (flat.magnitude <= _reachedRadius)
@@ -960,47 +878,6 @@ namespace SaveWaterEG
                 else
                 {
                     UpdateWarnCloudPos();
-                }
-            }
-
-            // Engineer advice cloud above player
-            if (_adviceTimer > 0f)
-            {
-                _adviceTimer -= Time.deltaTime;
-                if (_adviceTimer <= 0f)
-                {
-                    if (_adviceCloud != null) _adviceCloud.gameObject.SetActive(false);
-                }
-                else
-                {
-                    TrackCloud(_adviceCloud, _player, 2.85f, 0.45f, 0.56f);
-                }
-            }
-
-            // Delayed Droppy praise cloud after Engineer advises sprayer
-            if (_praiseDelay > 0f)
-            {
-                _praiseDelay -= Time.deltaTime;
-                if (_praiseDelay <= 0f)
-                {
-                    if (_praiseCloud != null)
-                    {
-                        _praiseCloud.gameObject.SetActive(true);
-                        TrackCloud(_praiseCloud, _droppy != null ? _droppy.transform : null, 1.15f, 0.62f, 0.56f);
-                    }
-                    if (_droppy != null) _droppy.AlertWrongWay(_praiseTimer);
-                }
-            }
-            else if (_praiseTimer > 0f)
-            {
-                _praiseTimer -= Time.deltaTime;
-                if (_praiseTimer <= 0f)
-                {
-                    if (_praiseCloud != null) _praiseCloud.gameObject.SetActive(false);
-                }
-                else
-                {
-                    TrackCloud(_praiseCloud, _droppy != null ? _droppy.transform : null, 1.15f, 0.62f, 0.56f);
                 }
             }
         }
@@ -1143,31 +1020,6 @@ namespace SaveWaterEG
             return Mathf.Lerp(hopA * pitch, hopB * pitch, bestT);
         }
 
-        void OnInteractSprayer()
-        {
-            if (!running || over || _sprayer == null || _sprayer.interacted) return;
-            _sprayer.Interact(_player != null ? _player.position : _sprayer.transform.position);
-            if (_interactBtn != null) _interactBtn.gameObject.SetActive(false);
-            if (_tipCloud != null) _tipCloud.gameObject.SetActive(false);
-
-            // Reduce current waste by 3L and cut ongoing waste rate by 30%
-            waste = Mathf.Max(0f, waste - 3f);
-            _wasteRateMultiplier = 0.70f;
-
-            // Hide any overlapping wrong-way popup so advice & praise read cleanly
-            _wrongWayTimer = 0f;
-            if (_warnPanel != null) _warnPanel.gameObject.SetActive(false);
-
-            _adviceTimer = 2.3f;
-            if (_adviceCloud != null)
-            {
-                _adviceCloud.gameObject.SetActive(true);
-                TrackCloud(_adviceCloud, _player, 2.85f, 0.45f, 0.56f);
-            }
-            _praiseDelay = 1.9f;
-            _praiseTimer = 3.5f;
-        }
-
         RectTransform MakeSpeechCloud(Transform parent, string name, string msg, Color textCol, Color bgTint, out Text label)
         {
             var rt = UIFactory.Sub(parent, name,
@@ -1187,36 +1039,6 @@ namespace SaveWaterEG
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = 14;
             label.resizeTextMaxSize = 24;
-            label.raycastTarget = false;
-
-            rt.gameObject.SetActive(false);
-            return rt;
-        }
-
-        // Tip cloud for the sprayer NPC. Same cloud shape as the others (the sprite is
-        // cached at 400x210, so this keeps that aspect) but a little bigger and with a
-        // tighter text box, so the tip stays inside the cloud instead of spilling out.
-        RectTransform MakeTipCloud(Transform parent, string msg)
-        {
-            var rt = UIFactory.Sub(parent, "TipCloud",
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.sizeDelta = new Vector2(420f, 220f);
-            var bg = rt.gameObject.AddComponent<Image>();
-            bg.sprite = SpeechCloudSprite();
-            bg.type = Image.Type.Simple;
-            bg.preserveAspect = false;
-            bg.color = new Color(1f, 0.97f, 0.86f);
-            bg.raycastTarget = false;
-
-            var msgRt = UIFactory.Place(rt, "msg", 0.12f, 0.24f, 0.88f, 0.80f);
-            var label = UIFactory.Label(msgRt, "t", msg, 26, new Color(0.35f, 0.20f, 0.02f), TextAnchor.MiddleCenter);
-            label.fontStyle = FontStyle.Bold;
-            label.resizeTextForBestFit = true;
-            label.resizeTextMinSize = 16;
-            label.resizeTextMaxSize = 26;
-            label.lineSpacing = 1.15f;
-            label.verticalOverflow = VerticalWrapMode.Truncate;
             label.raycastTarget = false;
 
             rt.gameObject.SetActive(false);
@@ -1265,7 +1087,7 @@ namespace SaveWaterEG
             return d;
         }
 
-        static Sprite SpeechCloudSprite(int w = 400, int h = 210)
+        public static Sprite SpeechCloudSprite(int w = 400, int h = 210)
         {
             if (_speechCloudSprite != null) return _speechCloudSprite;
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
