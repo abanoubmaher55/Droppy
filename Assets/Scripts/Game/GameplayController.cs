@@ -1196,8 +1196,11 @@ namespace SaveWaterEG
                 }
 
                 // Wasted liters value placed cleanly on the left side of the baked "المياه المهدورة:" pill
-                var wValRt = UIFactory.Place(card, "wval", 0.315f, 0.460f, 0.465f, 0.540f);
-                var wVal = UIFactory.Label(wValRt, "x", waste.ToString("0.0") + " لتر", 28, new Color(0.06f, 0.22f, 0.42f));
+                bool lowerPill = role == 0 && (_level.level == 1 || _level.level == 2 || _level.level == 4);
+                var wValRt = lowerPill
+                    ? UIFactory.Place(card, "wval", 0.315f, 0.418f, 0.448f, 0.498f)
+                    : UIFactory.Place(card, "wval", 0.315f, 0.450f, 0.448f, 0.530f);
+                var wVal = UIFactory.Label(wValRt, "x", waste.ToString("0.0") + " لتر", 28, new Color(0.06f, 0.22f, 0.42f), TextAnchor.MiddleRight);
                 wVal.fontStyle = FontStyle.Bold;
                 wVal.resizeTextForBestFit = true; wVal.resizeTextMinSize = 16; wVal.resizeTextMaxSize = 30;
                 wVal.raycastTarget = false;
