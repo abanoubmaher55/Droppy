@@ -125,12 +125,21 @@ namespace SaveWaterEG
             back.gameObject.AddComponent<Button>().onClick.AddListener(() => { if (onBack != null) onBack(); else if (onHome != null) onHome(); });
             back.gameObject.AddComponent<MenuButtonFX>().phase = 0.5f;
 
-            // Star counter: keep the exact star_0 wooden badge look, patch over "0/5" with clean
-            // wood grain from the same texture, and display totalStars/15 on top.
+            // Star counter: sits on the screen itself (not the 16:9 stage) so it stays tucked at the top-right edge.
             var starArt = LoadOpt("star_0");
             if (starArt != null)
             {
-                _counterImg = Pic(_stage, "StarCounterImg", starArt, 0.815f, 0.86f, 0.975f, 0.974f, false);
+                var scImgRt = UIFactory.Sub(root, "StarCounterImg", new Vector2(1f, 0.858f), new Vector2(1f, 0.976f), Vector2.zero, Vector2.zero);
+                scImgRt.pivot = new Vector2(1f, 0.5f);
+                scImgRt.anchoredPosition = new Vector2(-16f, 0f);
+                var scFit = scImgRt.gameObject.AddComponent<AspectRatioFitter>();
+                scFit.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+                scFit.aspectRatio = (float)starArt.width / Mathf.Max(1, starArt.height);
+                _counterImg = scImgRt.gameObject.AddComponent<RawImage>();
+                _counterImg.texture = starArt;
+                _counterImg.color = Color.white;
+                _counterImg.raycastTarget = false;
+
                 var coverRt = UIFactory.Place(_counterImg.transform, "WoodCover", 0.435f, 0.22f, 0.860f, 0.78f);
                 var cover = coverRt.gameObject.AddComponent<RawImage>();
                 cover.texture = starArt;
@@ -149,7 +158,12 @@ namespace SaveWaterEG
             else
             {
                 var wood = new Color(0.85f, 0.56f, 0.24f, 0.98f);
-                var scRt = UIFactory.Place(_stage, "StarCounter", 0.815f, 0.865f, 0.975f, 0.968f);
+                var scRt = UIFactory.Sub(root, "StarCounter", new Vector2(1f, 0.862f), new Vector2(1f, 0.970f), Vector2.zero, Vector2.zero);
+                scRt.pivot = new Vector2(1f, 0.5f);
+                scRt.anchoredPosition = new Vector2(-16f, 0f);
+                var scFit = scRt.gameObject.AddComponent<AspectRatioFitter>();
+                scFit.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+                scFit.aspectRatio = 2.5f;
                 var scBg = scRt.gameObject.AddComponent<Image>();
                 scBg.sprite = UIFactory.RoundedSprite(24);
                 scBg.type = Image.Type.Sliced;

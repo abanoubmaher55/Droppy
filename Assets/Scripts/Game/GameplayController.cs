@@ -43,7 +43,46 @@ namespace SaveWaterEG
         // question screen state
         List<ChoiceCard> _cards;
         bool _choiceLocked;
+        bool _usingArtChoices;
         Text _choiceExpl;
+        GameObject _choiceExplBox;
+
+        // Maps (role 0..3, level 0..4, visualSlot 0=left, 1=mid, 2=right) -> role_faults.json choices[] index
+        static readonly int[,,] ChoiceSlotMap = new int[4, 5, 3]
+        {
+            // role 0: tik (Technician)
+            {
+                { 2, 1, 0 }, // L1
+                { 2, 1, 0 }, // L2
+                { 0, 1, 2 }, // L3
+                { 1, 0, 2 }, // L4
+                { 1, 0, 2 }, // L5
+            },
+            // role 1: chm (Chemist)
+            {
+                { 1, 2, 0 }, // L1
+                { 0, 1, 2 }, // L2
+                { 0, 1, 2 }, // L3
+                { 1, 2, 0 }, // L4
+                { 1, 0, 2 }, // L5
+            },
+            // role 2: moh (Collector)
+            {
+                { 0, 1, 2 }, // L1
+                { 1, 2, 0 }, // L2
+                { 2, 1, 0 }, // L3
+                { 2, 0, 1 }, // L4
+                { 2, 0, 1 }, // L5
+            },
+            // role 3: eng (Engineer)
+            {
+                { 0, 1, 2 }, // L1
+                { 1, 2, 0 }, // L2
+                { 2, 1, 0 }, // L3
+                { 1, 2, 0 }, // L4
+                { 0, 1, 2 }, // L5
+            },
+        };
 
         // wrong-way detection
         Dictionary<RoadNode, int> _distField;
@@ -583,12 +622,12 @@ namespace SaveWaterEG
             if (artTex != null)
             {
                 var card = BuildFittedArtCard(artTex);
-                MakeResultButton(card, "start", "ابدأ!", new Color(0.13f, 0.78f, 0.34f), 0, 0.380f, 0.620f, () =>
+                MakeResultButton(card, "start", "ابدأ!", new Color(0.13f, 0.78f, 0.34f), 0, 0.350f, 0.650f, () =>
                 {
                     _overlay.gameObject.SetActive(false);
                     if (_pc != null) _pc.enabled = true;
                     running = true;
-                }, 0.085f, 0.280f, 34);
+                }, 0.132f, 0.352f, 34);
                 UISoundManager.HookAllStatic();
                 return;
             }
@@ -655,7 +694,55 @@ namespace SaveWaterEG
             ClearOverlay();
 
             _choiceLocked = false;
+            _usingArtChoices = false;
+            _choiceExplBox = null;
             _cards = new List<ChoiceCard>();
+
+            int role = Mathf.Clamp(GameManager.I.selectedCharacter, 0, GameManager.RoleCount - 1);
+            var artTex = LoadScreenArt(role, _level.level, "choices");
+            if (artTex != null && _level.choices != null && _level.choices.Count >= 3)
+            {
+                _usingArtChoices = true;
+                var artCard = BuildFittedArtCard(artTex);
+
+                int lvIdx = Mathf.Clamp(_level.level - 1, 0, 4);
+                float[] slotX0 = { 0.123f, 0.380f, 0.638f };
+                float[] slotX1 = { 0.362f, 0.620f, 0.878f };
+                for (int s = 0; s < 3; s++)
+                {
+                    int choiceIdx = Mathf.Clamp(ChoiceSlotMap[role, lvIdx, s], 0, _level.choices.Count - 1);
+                    _cards.Add(BuildArtChoiceCard(artCard, _level.choices[choiceIdx], slotX0[s], 0.126f, slotX1[s], 0.380f));
+                }
+
+                // Floating explanation pill at bottom, hidden until the player picks an option
+                var explPillRt = UIFactory.Place(artCard, "explPill", 0.14f, 0.025f, 0.86f, 0.118f);
+                var explBg = explPillRt.gameObject.AddComponent<Image>();
+                explBg.sprite = UIFactory.RoundedSprite(22);
+                explBg.type = Image.Type.Sliced;
+                explBg.color = new Color(1f, 0.98f, 0.95f, 0.96f);
+                explBg.raycastTarget = false;
+
+                var explRimRt = UIFactory.Place(explPillRt, "rim", 0f, 0f, 1f, 1f);
+                var explRim = explRimRt.gameObject.AddComponent<Image>();
+                explRim.sprite = UIFactory.RoundedBorderSprite(22, 3);
+                explRim.type = Image.Type.Sliced;
+                explRim.color = new Color(0.14f, 0.48f, 0.85f, 0.92f);
+                explRim.raycastTarget = false;
+
+                var explTxtRt = UIFactory.Place(explPillRt, "txt", 0.03f, 0.06f, 0.97f, 0.94f);
+                _choiceExpl = UIFactory.Label(explTxtRt, "x", "", 24, new Color(0.8f, 0.15f, 0.15f), TextAnchor.MiddleCenter);
+                _choiceExpl.fontStyle = FontStyle.Bold;
+                _choiceExpl.resizeTextForBestFit = true;
+                _choiceExpl.resizeTextMinSize = 15;
+                _choiceExpl.resizeTextMaxSize = 26;
+                _choiceExpl.raycastTarget = false;
+
+                _choiceExplBox = explPillRt.gameObject;
+                _choiceExplBox.SetActive(false);
+
+                UISoundManager.HookAllStatic();
+                return;
+            }
 
             // Same water-splash + level pill + wooden banner frame as Intro/Win/GameOver
             var card = BuildSplashCardBase(0.05f, 0.04f, 0.95f, 0.92f, "وصلت! العطل: " + _level.faultName, new Color(0.05f, 0.22f, 0.50f), false);
@@ -700,6 +787,53 @@ namespace SaveWaterEG
                 _cards.Add(BuildChoiceCard(card, shuffled[i]));
 
             LayoutChoiceCards();
+        }
+
+        ChoiceCard BuildArtChoiceCard(RectTransform parent, FixChoice choice, float x0, float y0, float x1, float y1)
+        {
+            var c = new ChoiceCard { choice = choice };
+            var rt = UIFactory.Place(parent, "artChoice", x0, y0, x1, y1);
+            c.root = rt;
+
+            var hit = rt.gameObject.AddComponent<Image>();
+            hit.sprite = UIFactory.RoundedSprite(24);
+            hit.type = Image.Type.Sliced;
+            hit.color = new Color(1f, 1f, 1f, 0.01f);
+
+            var btn = rt.gameObject.AddComponent<Button>();
+            btn.targetGraphic = hit;
+            btn.transition = Selectable.Transition.None;
+            c.button = btn;
+
+            var glowRt = UIFactory.Place(rt, "glow", 0f, 0f, 1f, 1f);
+            var glowImg = glowRt.gameObject.AddComponent<Image>();
+            glowImg.sprite = UIFactory.RoundedSprite(24);
+            glowImg.type = Image.Type.Sliced;
+            glowImg.color = new Color(1f, 1f, 1f, 0f);
+            glowImg.raycastTarget = false;
+            glowRt.gameObject.SetActive(false);
+
+            var ring = new Image[1];
+            var gbRt = UIFactory.Place(rt, "glowBorder", 0f, 0f, 1f, 1f);
+            var gb = gbRt.gameObject.AddComponent<Image>();
+            gb.sprite = UIFactory.RoundedBorderSprite(24, 8);
+            gb.type = Image.Type.Sliced;
+            gb.color = new Color(1f, 1f, 1f, 0f);
+            gb.raycastTarget = false;
+            gbRt.gameObject.SetActive(false);
+            ring[0] = gb;
+
+            var fx = rt.gameObject.AddComponent<ChoiceCardFX>();
+            fx.glow = glowImg;
+            fx.ring = ring;
+            c.fx = fx;
+
+            var hover = rt.gameObject.AddComponent<ButtonHover>();
+            hover.hoverScale = 1.04f;
+            hover.pressScale = 0.96f;
+
+            btn.onClick.AddListener(() => OnChoicePicked(c));
+            return c;
         }
 
         ChoiceCard BuildChoiceCard(RectTransform parent, FixChoice choice)
@@ -865,6 +999,7 @@ namespace SaveWaterEG
             if (c.button != null) c.button.interactable = false;
 
             var glowColor = c.choice.correct ? new Color(0.15f, 0.95f, 0.35f) : new Color(1f, 0.18f, 0.18f);
+            if (_choiceExplBox != null) _choiceExplBox.SetActive(true);
             if (_choiceExpl != null)
             {
                 if (c.choice.correct)
@@ -901,6 +1036,32 @@ namespace SaveWaterEG
                 return;
             }
 
+            if (_usingArtChoices)
+            {
+                // Keep the baked card slot in place, dimmed and non-clickable so the player sees which was eliminated
+                if (c.button != null) c.button.interactable = false;
+                if (c.root != null)
+                {
+                    var hover = c.root.GetComponent<ButtonHover>();
+                    if (hover != null) hover.enabled = false;
+                }
+                if (c.fx != null)
+                {
+                    if (c.fx.glow != null)
+                    {
+                        c.fx.glow.color = new Color(0.85f, 0.12f, 0.12f, 0.42f);
+                        c.fx.glow.gameObject.SetActive(true);
+                    }
+                    if (c.fx.ring != null && c.fx.ring.Length > 0 && c.fx.ring[0] != null)
+                    {
+                        c.fx.ring[0].color = new Color(0.88f, 0.14f, 0.14f, 0.90f);
+                        c.fx.ring[0].gameObject.SetActive(true);
+                    }
+                }
+                _choiceLocked = false;
+                return;
+            }
+
             // wrong answer: the card disappears and the other choices stay
             if (_cards != null) _cards.Remove(c);
             if (c.root != null) Destroy(c.root.gameObject);
@@ -919,41 +1080,77 @@ namespace SaveWaterEG
             _overlay.gameObject.SetActive(true);
         }
 
+        static Texture2D LoadButtonArt(string name, string label)
+        {
+            const string dir = "Art/level_screens/buttons/";
+            if (name == "start") return Resources.Load<Texture2D>(dir + "play");
+            if (name == "m") return Resources.Load<Texture2D>(dir + "list");
+            if (name == "r") return Resources.Load<Texture2D>(dir + "repet");
+            if (name == "n")
+            {
+                return label == "من الأول"
+                    ? Resources.Load<Texture2D>(dir + "agin-levels")
+                    : Resources.Load<Texture2D>(dir + "level-next");
+            }
+            return null;
+        }
+
         Button MakeResultButton(Transform parent, string name, string label, Color color, int iconKind,
             float x0, float x1, UnityEngine.Events.UnityAction onClick, float y0 = 0.10f, float y1 = 0.36f,
             int labelSize = 32, bool compact = false)
         {
             var rt = UIFactory.Place(parent, name, x0, y0, x1, y1);
+            var artTex = LoadButtonArt(name, label);
 
             var faceRt = UIFactory.Place(rt, "face", 0f, 0f, 1f, 1f);
-            var face = faceRt.gameObject.AddComponent<Image>();
-            face.sprite = UIFactory.GlossyButtonSprite(color);
-            face.type = Image.Type.Simple;
-            face.color = Color.white;
+            Button btn;
 
-            var btn = faceRt.gameObject.AddComponent<Button>();
-            btn.targetGraphic = face;
-            btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(onClick);
+            if (artTex != null)
+            {
+                var fit = faceRt.gameObject.AddComponent<AspectRatioFitter>();
+                fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                fit.aspectRatio = (float)artTex.width / Mathf.Max(1, artTex.height);
 
-            var icRt = UIFactory.Place(faceRt, "icon", 0.24f, 0.44f, 0.76f, 0.92f);
-            var ic = icRt.gameObject.AddComponent<Image>();
-            ic.sprite = UIFactory.IconSprite(iconKind);
-            ic.preserveAspect = true;
-            ic.color = Color.white;
-            ic.raycastTarget = false;
+                var raw = faceRt.gameObject.AddComponent<RawImage>();
+                raw.texture = artTex;
+                raw.color = Color.white;
+                raw.raycastTarget = true;
 
-            var lab = UIFactory.Label(faceRt, "l", label, labelSize, Color.white, TextAnchor.MiddleCenter);
-            var labRt = lab.rectTransform;
-            labRt.anchorMin = new Vector2(0.10f, 0.08f);
-            labRt.anchorMax = new Vector2(0.90f, 0.43f);
-            labRt.offsetMin = Vector2.zero;
-            labRt.offsetMax = Vector2.zero;
-            lab.fontStyle = FontStyle.Bold;
-            lab.resizeTextForBestFit = true;
-            lab.resizeTextMinSize = 14;
-            lab.resizeTextMaxSize = labelSize;
+                btn = faceRt.gameObject.AddComponent<Button>();
+                btn.targetGraphic = raw;
+                btn.transition = Selectable.Transition.None;
+                btn.onClick.AddListener(onClick);
+            }
+            else
+            {
+                var face = faceRt.gameObject.AddComponent<Image>();
+                face.sprite = UIFactory.GlossyButtonSprite(color);
+                face.type = Image.Type.Simple;
+                face.color = Color.white;
 
+                btn = faceRt.gameObject.AddComponent<Button>();
+                btn.targetGraphic = face;
+                btn.transition = Selectable.Transition.None;
+                btn.onClick.AddListener(onClick);
+
+                var icRt = UIFactory.Place(faceRt, "icon", 0.24f, 0.44f, 0.76f, 0.92f);
+                var ic = icRt.gameObject.AddComponent<Image>();
+                ic.sprite = UIFactory.IconSprite(iconKind);
+                ic.preserveAspect = true;
+                ic.color = Color.white;
+                ic.raycastTarget = false;
+
+                var lab = UIFactory.Label(faceRt, "l", label, labelSize, Color.white, TextAnchor.MiddleCenter);
+                var labRt = lab.rectTransform;
+                labRt.anchorMin = new Vector2(0.10f, 0.08f);
+                labRt.anchorMax = new Vector2(0.90f, 0.43f);
+                labRt.offsetMin = Vector2.zero;
+                labRt.offsetMax = Vector2.zero;
+                lab.fontStyle = FontStyle.Bold;
+                lab.resizeTextForBestFit = true;
+                lab.resizeTextMinSize = 14;
+                lab.resizeTextMaxSize = labelSize;
+            }
 
             var hover = rt.gameObject.AddComponent<ButtonHover>();
             hover.hoverScale = 1.10f;
@@ -1007,31 +1204,23 @@ namespace SaveWaterEG
 
                 if (last)
                 {
-                    // Role 0 & 1 level 5 art already includes "... مجموع نجومك:"; fill in the number beside it.
-                    // Role 3 level 5 art omits that line, so render the full summary line cleanly.
-                    if (role == 0 || role == 1)
-                    {
-                        var totNumRt = UIFactory.Place(card, "totNum", 0.285f, 0.318f, 0.390f, 0.375f);
-                        var tnl = UIFactory.Label(totNumRt, "x", GameManager.I.TotalStars() + "/15", 24, new Color(0.60f, 0.38f, 0.05f));
-                        tnl.fontStyle = FontStyle.Bold;
-                        tnl.resizeTextForBestFit = true; tnl.resizeTextMinSize = 15; tnl.resizeTextMaxSize = 24;
-                    }
-                    else
-                    {
-                        var totRt = UIFactory.Place(card, "tot", 0.31f, 0.315f, 0.83f, 0.365f);
-                        var tl = UIFactory.Label(totRt, "x", "خلصت كل مستويات " + GameManager.CharacterNames[role] + "! مجموع نجومك: " + GameManager.I.TotalStars() + "/15", 22, new Color(0.60f, 0.38f, 0.05f));
-                        tl.fontStyle = FontStyle.Bold;
-                        tl.resizeTextForBestFit = true; tl.resizeTextMinSize = 14; tl.resizeTextMaxSize = 24;
-                    }
+                    // All 4 roles' level 5 art includes "... مجموع نجومك:"; place total right beside the colon.
+                    var totNumRt = role == 1
+                        ? UIFactory.Place(card, "totNum", 0.290f, 0.332f, 0.344f, 0.378f)
+                        : UIFactory.Place(card, "totNum", 0.275f, 0.304f, 0.391f, 0.359f);
+                    var tnl = UIFactory.Label(totNumRt, "x", GameManager.I.TotalStars() + "/15", 22, new Color(0.60f, 0.38f, 0.05f), TextAnchor.MiddleRight);
+                    tnl.fontStyle = FontStyle.Bold;
+                    tnl.resizeTextForBestFit = true; tnl.resizeTextMinSize = 14; tnl.resizeTextMaxSize = 24;
+                    tnl.raycastTarget = false;
                 }
 
-                MakeResultButton(card, "n", last ? "من الأول" : "المستوى التالي", new Color(0.13f, 0.78f, 0.34f), 0, 0.340f, 0.468f, () =>
+                MakeResultButton(card, "n", last ? "من الأول" : "المستوى التالي", new Color(0.13f, 0.78f, 0.34f), 0, 0.362f, 0.454f, () =>
                 {
                     if (last) { GameManager.I.currentLevel = 1; GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"); }
                     else GameManager.I.NextLevelOrMenu();
-                }, 0.095f, 0.305f, 30);
-                MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.496f, 0.624f, () => GameManager.I.GoToMenu(), 0.095f, 0.305f, 30);
-                MakeResultButton(card, "r", "إعادة", new Color(0.66f, 0.28f, 0.98f), 2, 0.652f, 0.780f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.095f, 0.305f, 30);
+                }, 0.108f, 0.263f, 30);
+                MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.454f, 0.546f, () => GameManager.I.GoToMenu(), 0.108f, 0.263f, 30);
+                MakeResultButton(card, "r", "إعادة", new Color(0.66f, 0.28f, 0.98f), 2, 0.546f, 0.638f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.108f, 0.263f, 30);
                 UISoundManager.HookAllStatic();
                 return;
             }
@@ -1103,8 +1292,8 @@ namespace SaveWaterEG
             if (artTex != null)
             {
                 var card = BuildFittedArtCard(artTex);
-                MakeResultButton(card, "r", "حاول تاني", new Color(0.13f, 0.78f, 0.34f), 2, 0.365f, 0.505f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.115f, 0.335f, 32);
-                MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.540f, 0.680f, () => GameManager.I.GoToMenu(), 0.115f, 0.335f, 32);
+                MakeResultButton(card, "r", "حاول تاني", new Color(0.13f, 0.78f, 0.34f), 2, 0.408f, 0.500f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.155f, 0.310f, 32);
+                MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.500f, 0.592f, () => GameManager.I.GoToMenu(), 0.155f, 0.310f, 32);
                 UISoundManager.HookAllStatic();
                 return;
             }
