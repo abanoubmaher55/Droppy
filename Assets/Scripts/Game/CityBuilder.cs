@@ -112,6 +112,7 @@ namespace SaveWaterEG
             }
 
             EnsureBuildingColliders(root.Find("Buildings"));
+            FixStreetLampFacing(root);
 
             var res = new CityResult();
             res.root = root;
@@ -158,6 +159,24 @@ namespace SaveWaterEG
             for (int i = 0; i < list.Count; i++)
                 if (Mathf.Abs(list[i] - val) < 0.5f) return;
             list.Add(val);
+        }
+
+        static void FixStreetLampFacing(Transform root)
+        {
+            if (root == null) return;
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (!t.name.StartsWith("street_lamp 1 prefab") || t.childCount == 0) continue;
+                var meshChild = t.GetChild(0);
+                if (meshChild.childCount == 0) continue;
+                var lightTip = meshChild.GetChild(0);
+                Vector3 armDir = lightTip.position - t.position;
+                armDir.y = 0f;
+                Vector3 fwd = t.forward;
+                fwd.y = 0f;
+                if (armDir.sqrMagnitude > 0.001f && Vector3.Dot(armDir, fwd) < 0f)
+                    meshChild.Rotate(0f, 180f, 0f, Space.World);
+            }
         }
 
         static void EnsureBuildingColliders(Transform buildings)

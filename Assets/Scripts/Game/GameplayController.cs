@@ -1214,13 +1214,13 @@ namespace SaveWaterEG
                     tnl.raycastTarget = false;
                 }
 
-                MakeResultButton(card, "n", last ? "من الأول" : "المستوى التالي", new Color(0.13f, 0.78f, 0.34f), 0, 0.362f, 0.454f, () =>
+                MakeResultButton(card, "n", last ? "من الأول" : "المستوى التالي", new Color(0.13f, 0.78f, 0.34f), 0, 0.308f, 0.436f, () =>
                 {
                     if (last) { GameManager.I.currentLevel = 1; GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"); }
                     else GameManager.I.NextLevelOrMenu();
-                }, 0.108f, 0.263f, 30);
-                MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.454f, 0.546f, () => GameManager.I.GoToMenu(), 0.108f, 0.263f, 30);
-                MakeResultButton(card, "r", "إعادة", new Color(0.66f, 0.28f, 0.98f), 2, 0.546f, 0.638f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.108f, 0.263f, 30);
+                }, 0.094f, 0.314f, 30);
+                MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.436f, 0.564f, () => GameManager.I.GoToMenu(), 0.094f, 0.314f, 30);
+                MakeResultButton(card, "r", "إعادة", new Color(0.66f, 0.28f, 0.98f), 2, 0.564f, 0.692f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.094f, 0.314f, 30);
                 UISoundManager.HookAllStatic();
                 return;
             }
@@ -1292,8 +1292,8 @@ namespace SaveWaterEG
             if (artTex != null)
             {
                 var card = BuildFittedArtCard(artTex);
-                MakeResultButton(card, "r", "حاول تاني", new Color(0.13f, 0.78f, 0.34f), 2, 0.408f, 0.500f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.155f, 0.310f, 32);
-                MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.500f, 0.592f, () => GameManager.I.GoToMenu(), 0.155f, 0.310f, 32);
+                MakeResultButton(card, "r", "حاول تاني", new Color(0.13f, 0.78f, 0.34f), 2, 0.372f, 0.500f, () => GameManager.LoadSceneSmart(GameManager.SceneGame, "Assets/Scenes/Game.unity"), 0.145f, 0.365f, 32);
+                MakeResultButton(card, "m", "القائمة", new Color(0.10f, 0.47f, 1.00f), 1, 0.500f, 0.628f, () => GameManager.I.GoToMenu(), 0.145f, 0.365f, 32);
                 UISoundManager.HookAllStatic();
                 return;
             }
