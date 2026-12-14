@@ -272,23 +272,44 @@ namespace SaveWaterEG
                 22, 14, 24, out _praiseLabel);
             SetLabel(_praiseLabel, PraiseText());
 
-            _interactBtn = UIFactory.Place(_canvas, "SideMissionInteractBtn", 0.80f, 0.295f, 0.975f, 0.405f);
-            var face = _interactBtn.gameObject.AddComponent<Image>();
-            face.sprite = UIFactory.GlossyButtonSprite(new Color(0.11f, 0.74f, 0.34f));
-            face.type = Image.Type.Simple;
-            face.color = Color.white;
-            var btn = _interactBtn.gameObject.AddComponent<Button>();
-            btn.targetGraphic = face;
-            btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(OnInteractButton);
-            var lbl = UIFactory.Label(_interactBtn, "t", "تفاعل", 30, Color.white, TextAnchor.MiddleCenter);
-            lbl.fontStyle = FontStyle.Bold;
-            lbl.resizeTextForBestFit = true;
-            lbl.resizeTextMinSize = 18;
-            lbl.resizeTextMaxSize = 30;
-            lbl.raycastTarget = false;
+            var interactTex = Resources.Load<Texture2D>("Art/level_screens/buttons/side-massion");
+            if (interactTex != null)
+            {
+                _interactBtn = UIFactory.Place(_canvas, "SideMissionInteractBtn", 0.815f, 0.295f, 0.960f, 0.485f);
+                var faceRt = UIFactory.Root(_interactBtn, "face");
+                var fit = faceRt.gameObject.AddComponent<AspectRatioFitter>();
+                fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                fit.aspectRatio = (float)interactTex.width / Mathf.Max(1, interactTex.height);
+                var raw = faceRt.gameObject.AddComponent<RawImage>();
+                raw.texture = interactTex;
+                raw.color = Color.white;
+                raw.raycastTarget = true;
+                var btn = faceRt.gameObject.AddComponent<Button>();
+                btn.targetGraphic = raw;
+                btn.transition = Selectable.Transition.None;
+                btn.onClick.AddListener(OnInteractButton);
+            }
+            else
+            {
+                _interactBtn = UIFactory.Place(_canvas, "SideMissionInteractBtn", 0.80f, 0.295f, 0.975f, 0.405f);
+                var face = _interactBtn.gameObject.AddComponent<Image>();
+                face.sprite = UIFactory.GlossyButtonSprite(new Color(0.11f, 0.74f, 0.34f));
+                face.type = Image.Type.Simple;
+                face.color = Color.white;
+                var btn = _interactBtn.gameObject.AddComponent<Button>();
+                btn.targetGraphic = face;
+                btn.transition = Selectable.Transition.None;
+                btn.onClick.AddListener(OnInteractButton);
+                var lbl = UIFactory.Label(_interactBtn, "t", "تفاعل", 30, Color.white, TextAnchor.MiddleCenter);
+                lbl.fontStyle = FontStyle.Bold;
+                lbl.resizeTextForBestFit = true;
+                lbl.resizeTextMinSize = 18;
+                lbl.resizeTextMaxSize = 30;
+                lbl.raycastTarget = false;
+            }
             _interactBtn.gameObject.AddComponent<ButtonHover>().hoverScale = 1.08f;
             _interactBtn.gameObject.SetActive(false);
+            UISoundManager.HookAllStatic();
         }
 
         string PraiseText()
